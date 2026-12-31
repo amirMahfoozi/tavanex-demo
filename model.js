@@ -272,7 +272,7 @@
         end,
         hours: Number(hours),
         cost,
-        status: start > now() + 60000 ? 'Scheduled' : 'Provisioning',
+        status: start > now() + 1000 ? 'Scheduled' : 'Provisioning',
         agentId,
         created: now()
       };
@@ -287,30 +287,28 @@
       for (const r of this.state.rentals) {
         if (r.status === 'Scheduled' && at >= r.start) {
           r.status = 'Provisioning';
-          r.created = at;
           dirty = true;
         }
-        if (r.status === 'Provisioning' && at - r.created >= 1800) {
+        const readyAt = Math.max(r.start, r.created) + 1800;
+        if (r.status === 'Provisioning' && at >= readyAt) {
           r.status = 'Active';
-          r.started = at;
-          dirty = true;
-        }
-        if (r.status === 'Active' && at >= r.end) {
-          this.release(r.id, 'Ended', at);
+          r.started = readyAt;
           dirty = true;
         }
       }
       for (const p of this.state.projects)
         for (const j of p.jobs) {
           if (j.status !== 'Running') continue;
-          const progress = Math.min(100, Math.floor((at - j.started) / 100));
+          const rental = this.state.rentals.find(r => r.id === j.rentalId) || this.active(p.id);
+          const end = Math.min(at, rental?.end ?? at);
+          const progress = Math.max(0, Math.min(100, Math.floor((end - j.started) / 100)));
           if (progress !== j.progress) {
             j.progress = progress;
             dirty = true;
           }
           if (progress >= 100) {
             j.status = j.fail ? 'Failed' : 'Completed';
-            j.ended = at;
+            j.ended = j.started + 10000;
             j.logs.push(j.fail ? '[demo] Runtime error: CUDA out of memory' : '[demo] Experiment completed. Metrics and checkpoint saved.');
             if (!j.fail) {
               p.files.push({
@@ -335,14 +333,29 @@
             this.event(`${j.name}: ${j.status}`, 'job');
           }
         }
+      for (const r of this.state.rentals) {
+        if (r.status === 'Active' && at >= r.end) {
+          this.release(r.id, 'Ended', r.end);
+          dirty = true;
+        }
+      }
       if (dirty) this.save();
       return dirty;
+    }
+    usage(r, at = now()) {
+      const minutes = r.started ? Math.min(r.hours * 60, Math.max(1, Math.ceil((Math.min(at, r.end) - r.started) / 60000))) : 0;
+      return {
+        minutes,
+        amount: Math.round(minutes * r.price / 60)
+      };
     }
     release(rid, status = 'Released', at = now()) {
       const r = this.state.rentals.find(x => x.id === rid);
       if (!r || !['Active', 'Scheduled', 'Provisioning'].includes(r.status)) throw Error('Reservation is no longer active.');
-      const minutes = r.started ? Math.min(r.hours * 60, Math.max(1, Math.ceil((at - r.started) / 60000))) : 0;
-      const amount = Math.round(minutes * r.price / 60);
+      const {
+        minutes,
+        amount
+      } = this.usage(r, at);
       r.status = status;
       r.ended = at;
       r.amount = amount;
@@ -397,6 +410,7 @@
       if (p.jobs.some(j => j.status === 'Running')) throw Error('A job is already running.');
       const j = {
         id: id(),
+        rentalId: r.id,
         name: name.trim() || 'Experiment',
         status: 'Running',
         progress: 0,

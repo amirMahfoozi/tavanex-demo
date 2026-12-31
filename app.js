@@ -465,6 +465,14 @@ function projectStudio(pid) {
     body = section('Environment', 'Reproducible configuration stored with your workspace.', `<form data-form="environment" data-pid="${p.id}">${field('Prepared environment','environment',{options:['PyTorch 2.5 · Python 3.11','TensorFlow 2.16 · Python 3.11','CUDA 12.4 · Python 3.12','Custom container'],value:p.environment})}<div class="note">Environment selection is recorded in this demo. Private compute supports reviewed Python/CUDA environments, SSH and notebooks.</div><div class="modal-actions"><button class="btn primary" type="submit">${tr('Save')}</button></div></form><pre>environment: ${esc(p.environment)}\nworkspace: ${esc(p.id)}\npersistence: browser demonstration\n</pre>`);
   } else if (tab === 'Compute') {
     body = r ? `<div class="widecols">${section('Connected resource','Temporary compute reservation',`<div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h2>${esc(r.model)}</h2><p>${esc(r.provider)} · ${tr(r.mode)}</p></div></div>${pill(r.status)}</div><div class="rule"></div><div class="grid g2">${metric('Rental estimate',money(r.cost),'Authorized demonstration spend','wallet')}${metric('Ends',esc(date(r.end)),'Window duration '+r.hours+' h','clock')}</div><div class="rule"></div><div class="row">${r.status==='Active'?btn('Extend rental','extend','','clock',`data-id="${r.id}"`)+btn('Run experiment','run','primary','terminal',`data-pid="${p.id}"`):''}${btn(r.status==='Scheduled'?'Cancel reservation':'Release compute','release','danger','power',`data-id="${r.id}"`)}${r.status==='Provisioning'?btn('Simulate failure','provisionFailure','danger','',`data-id="${r.id}"`):''}${r.mode==='Interruptible'?btn('Simulate interruption','interrupt','danger','',`data-id="${r.id}"`):''}</div>`)}${section('Execution access','Illustrative access sessions',`<div class="stack">${['JupyterLab','SSH session','Terminal'].map(n=>`<div class="list-item"><span class="metric-icon">${ico('terminal')}</span><div class="item-main"><strong>${n}</strong><p>Demonstration session</p></div>${btn('Open','session','','',`data-pid="${p.id}" data-kind="${n}"`)}</div>`).join('')}</div>`)}</div>` : section('No active compute', 'Your project is saved and available without a rental.', empty('No active compute', 'Find available hardware and reserve a rental window.', btn('Attach compute', 'attach', 'primary', 'gpu', `data-pid="${p.id}"`)));
+    if (r) {
+      const usage = store.usage(r),
+        offer = s.offers.find(o => o.id === r.offerId);
+      const job = p.jobs.find(j => j.status === 'Running');
+      const utilization = r.status === 'Active' ? (job ? 55 + job.progress % 38 : 4) : 0;
+      const memory = r.status === 'Active' ? (job ? Math.round(offer.vram * .71) : 1) : 0;
+      body += `<div style="height:16px"></div>${section('Resource monitoring','Illustrative GPU samples and simulated minute-level usage; no physical telemetry.',`<div class="grid g4">${metric('GPU utilization',utilization+'%','Illustrative sample','activity')}${metric('GPU memory',memory+' / '+offer.vram+' <small>GB</small>','Illustrative sample','gpu')}${metric('Accumulated charges',money(usage.amount),usage.minutes+' demo minutes','wallet')}${metric('Remaining budget',money(store.remaining()),'Organization available authorization','shield')}</div><div class="note" style="margin-top:14px">Connectivity: ${r.status==='Active'?'simulated connected':esc(r.status)} · The charge estimate updates with demo elapsed time.</div>`)}`;
+    }
   } else if (tab === 'Experiments') {
     body = section('Experiments', 'Illustrative background job lifecycle, logs and outputs.', p.jobs.length ? `<div class="stack">${p.jobs.map(j=>`<article class="panel" style="box-shadow:none"><div class="between"><div><h3>${esc(j.name)}</h3><small>${date(j.started)} · ${j.agentId?'Agent run':'User run'}</small></div>${pill(j.status)}</div><div class="progress" style="margin:12px 0"><i style="width:${j.progress}%"></i></div><div class="between"><small>Progress ${j.progress}% · illustrative</small><div class="row">${btn('Logs','logs','','terminal',`data-pid="${p.id}" data-id="${j.id}"`)}${j.status==='Running'?btn('Cancel','cancelJob','danger','',`data-pid="${p.id}" data-id="${j.id}"`):j.status==='Failed'||j.status==='Interrupted'?btn('Retry','retry','primary','',`data-pid="${p.id}" data-id="${j.id}"`):btn('View artifacts','projectTab','text','','data-tab="Artifacts"')}</div></div></article>`).join('')}</div>` : empty('No experiments', 'Attach active compute and run an illustrative training job.'), btn('Run experiment', 'run', 'primary', 'terminal', `data-pid="${p.id}"`));
   } else {
@@ -594,7 +602,7 @@ function newAgent(pid) {
 }
 
 function agentOps(a) {
-  show('Agent operations', `<div class="note">${esc(a.name)} · ${esc(store.getProject(a.pid).name)} · ${money(a.limit-a.used)} remaining. Operations are scoped and demo-only.</div><div style="height:14px"></div>${form('agentOperation',field('Operation','op',{options:[['discover','Discover compatible GPU'],['read','Inspect authorized project files'],['allocate','Request compute allocation'],['execute','Execute experiment'],['artifacts','Retrieve artifacts'],['release','Release compute']]})+field('GPU for allocation','offerId',{options:offerOptions()})+field('Hours for allocation','hours',{type:'number',value:1,min:.25,max:168,step:.25})+field('Experiment name','name',{value:'Agent experiment'}),'Run operation',`data-id="${a.id}"`)}<div id="agent-output"></div>`);
+  show('Agent operations', `<div class="note">${esc(a.name)} · ${esc(store.getProject(a.pid).name)} · ${money(a.limit-a.used)} remaining. Operations are scoped and demo-only.</div><div style="height:14px"></div>${form('agentOperation',field('Operation','op',{options:[['discover','Discover compatible GPU'],['read','Inspect authorized project files'],['allocate','Request compute allocation'],['execute','Execute experiment'],['logs','Inspect experiment logs'],['retry','Retry failed experiment'],['artifacts','Retrieve artifacts'],['release','Release compute']]})+field('GPU for allocation','offerId',{options:offerOptions()})+field('Hours for allocation','hours',{type:'number',value:1,min:.25,max:168,step:.25})+field('Experiment name','name',{value:'Agent experiment'})+field('Experiment scenario','scenario',{options:[['success','Complete with illustrative results'],['failure','Simulate out of memory']]}),'Run operation',`data-id="${a.id}"`)}<div id="agent-output"></div>`);
 }
 
 function fileModal(pid, name) {
@@ -953,9 +961,9 @@ const handlers = {
   },
   agentOperation: (f, d) => {
     const a = s.agents.find(a => a.id === d.id);
-    store.agent(a.id, a.pid, f.op);
+    store.agent(a.id, a.pid, ['logs', 'retry'].includes(f.op) ? 'execute' : f.op);
     const p = store.getProject(a.pid);
-    let result;
+    let result, output = '';
     if (f.op === 'allocate') {
       const v = store.book({
         pid: a.pid,
@@ -965,22 +973,35 @@ const handlers = {
       });
       result = v.approval ? 'Approval required. Open Agent Hub approval requests.' : 'Compute reservation created.';
     } else if (f.op === 'execute') {
-      store.run(a.pid, f.name, false, a.id);
+      store.run(a.pid, f.name, f.scenario === 'failure', a.id);
       result = 'Demo experiment submitted.';
+    } else if (f.op === 'logs') {
+      const jobs = p.jobs.slice(0, 5);
+      result = 'Experiment logs inspected.';
+      output = jobs.length ? jobs.map(j => `<h3>${esc(j.name)} · ${esc(j.status)}</h3><pre>${esc(j.logs.join('\n'))}</pre>`).join('') : empty('No experiments', 'No logs are available yet.');
+    } else if (f.op === 'retry') {
+      const failed = p.jobs.find(j => ['Failed', 'Interrupted'].includes(j.status));
+      if (!failed) throw Error('No failed or interrupted experiment to retry.');
+      store.run(a.pid, failed.name + ' · agent retry', false, a.id);
+      result = 'Agent retry submitted.';
     } else if (f.op === 'release') {
       const r = store.active(a.pid);
       if (!r) throw Error('No active reservation.');
       store.release(r.id);
       result = 'Compute released; project remains.';
     } else if (f.op === 'read') {
-      result = 'Authorized files: ' + p.files.map(f => f.name).join(', ');
+      result = 'Authorized project files inspected.';
+      output = p.files.map(f => `<div class="list-item"><strong>${esc(f.name)}</strong>${btn('Details','viewFile','text','',`data-pid="${p.id}" data-name="${esc(f.name)}"`)}</div>`).join('') || empty('No files yet', 'This workspace is empty.');
     } else if (f.op === 'artifacts') {
-      result = 'Available artifacts: ' + p.files.filter(f => ['Artifact', 'Checkpoint'].includes(f.type)).map(f => f.name).join(', ');
+      const files = p.files.filter(f => ['Artifact', 'Checkpoint'].includes(f.type));
+      result = 'Authorized artifacts retrieved.';
+      output = files.map(f => `<div class="list-item"><strong>${esc(f.name)}</strong>${btn('Download','download','primary','download',`data-pid="${p.id}" data-name="${esc(f.name)}"`)}</div>`).join('') || empty('No artifacts', 'Run an illustrative experiment first.');
     } else {
       result = 'Available GPU offers: ' + s.offers.filter(o => o.available).map(o => o.model).join(', ');
     }
     store.event(a.name + ': ' + f.op + ' — ' + result, 'agent');
     finish(result);
+    if (output) show('Agent operation result', output);
   },
   budget: f => {
     const n = +f.budget;
@@ -1089,8 +1110,13 @@ window.addEventListener('hashchange', () => {
   render();
   window.scrollTo(0, 0);
 });
+let usageMinute = Math.floor(now() / 60000);
 setInterval(() => {
-  if (store.tick() && !modal.open && !document.activeElement?.matches('input,select,textarea')) render();
+  const minute = Math.floor(now() / 60000);
+  const dirty = store.tick();
+  const refreshUsage = minute !== usageMinute && (tab === 'Compute' || location.hash === '#billing');
+  usageMinute = minute;
+  if ((dirty || refreshUsage) && !modal.open && !document.activeElement?.matches('input,select,textarea')) render();
 }, 500);
 store.tick();
 render();

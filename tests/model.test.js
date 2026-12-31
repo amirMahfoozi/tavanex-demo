@@ -86,3 +86,22 @@ rejects(() => st.interrupt(r2.id), 'guaranteed cannot be interrupted');
 st.release(r2.id);
 assert(new Tavanex.Store(mem).state.projects.length === 3, 'persistence');
 print('PASS: booking, duplication, provisioning, job result, metering, persistence, agent budget approval, scope, revocation and provider protection');
+const delayed = new Tavanex.Store(null);
+const dp = delayed.project('Elapsed-time check', '', 'PyTorch');
+const scheduledStart = Date.now() + 120000;
+const scheduled = delayed.book({
+  pid: dp.id,
+  offerId: '4090',
+  hours: 0.25,
+  start: scheduledStart
+}).rental;
+delayed.tick(scheduledStart - 1000);
+assert(scheduled.status === 'Scheduled', 'scheduled reservation must not start early');
+delayed.tick(scheduledStart + 2500);
+assert(scheduled.status === 'Active' && scheduled.started === scheduledStart + 1800, 'elapsed provisioning is deterministic');
+const dj = delayed.run(dp.id, 'Offline completion');
+dj.started = scheduled.started + 1;
+delayed.tick(scheduled.end + 5000);
+assert(dj.status === 'Completed' && scheduled.status === 'Ended', 'completed job and rental end reconcile after reopening');
+assert(dp.files.some(f => f.type === 'Checkpoint'), 'reopened project has its completed checkpoint');
+print('PASS: scheduled provisioning and elapsed-time reconciliation after browser closure');
