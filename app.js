@@ -485,7 +485,7 @@ function provider() {
   const owned = s.offers.filter(o => o.owner),
     rs = s.rentals.filter(r => owned.some(o => o.id === r.offerId)),
     receipts = s.receipts.filter(r => owned.some(o => s.rentals.find(x => x.id === r.rentalId)?.offerId === o.id));
-  return heading('Provider Console', 'Connect authorized capacity, choose when to share it, and track demo rentals.', btn('Connect hardware', 'connectHardware', 'primary', 'plus')) + `<div class="grid g4">${metric('Published resources',owned.filter(o=>o.available).length,'Demo inventory','gpu')}${metric('Connected hardware',owned.length,'Locally configured resources','activity')}${metric('Active rentals',rs.filter(r=>r.status==='Active').length,'Provider rental windows','clock')}${metric('Provider earnings',num(receipts.reduce((v,r)=>v+r.amount-r.commission,0))+' <small>toman</small>','Illustrative, unpaid','wallet')}</div><div style="height:22px"></div>${section('Hardware inventory','Only resources you configure in this demo can be managed here.',owned.length?`<div class="grid g2">${owned.map(o=>`<div class="panel" style="box-shadow:none"><div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h3>${esc(o.model)}</h3><small>${o.vram} GB · ${esc(o.provider)}</small></div></div>${pill(o.available?'Available':'Unpublished')}</div><div class="rule"></div><p>${money(o.price)}/hour · ${tr(o.mode)}</p><p class="small">${o.blockStart?`Internal use: ${date(o.blockStart)} – ${date(o.blockEnd)}`:'No internal-use reservation'}</p><p class="small">Verification: simulated authorization · Health: illustrative · Safety limits: ${o.safety||85}°C</p><div class="row" style="margin-top:12px">${btn('Availability','availability','','clock',`data-id="${o.id}"`)}${btn('Edit price','editOffer','','wallet',`data-id="${o.id}"`)}${btn('Simulate disconnection','disconnect','danger','',`data-id="${o.id}"`)}</div></div>`).join('')}</div>`:empty('Connect your first GPU','Use the guided onboarding to discover hardware specifications, configure sharing conditions and publish a sample offer.',btn('Connect hardware','connectHardware','primary','gpu')))}<div style="height:16px"></div><div class="widecols">${section('Rentals & calendar','Guaranteed bookings are protected from later internal-use conflicts.',rs.length?rentalsTable(rs):empty('No rentals','Publish a GPU, then reserve it for a demo project from the marketplace.'))}${section('Provider analytics','Utilization and earnings derived from local demo receipts.',`<div class="chart" aria-label="Illustrative utilization">${Array.from({length:10},(_,i)=>`<i class="bar ${i%2?'alt':''}" style="height:${rs.length?Math.min(100,(i+1)*rs.length*11):4}%"></i>`).join('')}</div><div class="chart-labels"><span>Illustrative history</span><span>Now</span></div><div class="rule"></div><div class="between"><span>Completed receipts</span><strong>${receipts.length}</strong></div><div class="between"><span>Commission (demo 10%)</span><strong>${money(receipts.reduce((v,r)=>v+r.commission,0))}</strong></div><div class="rule"></div>${link('Billing','billing','text')}`)}</div>`;
+  return heading('Provider Console', 'Connect authorized capacity, choose when to share it, and track demo rentals.', btn('Connect hardware', 'connectHardware', 'primary', 'plus')) + `<div class="grid g4">${metric('Published resources',owned.filter(o=>o.available).length,'Demo inventory','gpu')}${metric('Connected hardware',owned.length,'Locally configured resources','activity')}${metric('Active rentals',rs.filter(r=>r.status==='Active').length,'Provider rental windows','clock')}${metric('Provider earnings',num(receipts.reduce((v,r)=>v+store.netReceipt(r).providerNet,0))+' <small>toman</small>','Illustrative, unpaid','wallet')}</div><div style="height:22px"></div>${section('Hardware inventory','Only resources you configure in this demo can be managed here.',owned.length?`<div class="grid g2">${owned.map(o=>`<div class="panel" style="box-shadow:none"><div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h3>${esc(o.model)}</h3><small>${o.vram} GB · ${esc(o.provider)}</small></div></div>${pill(o.available?'Available':'Unpublished')}</div><div class="rule"></div><p>${money(o.price)}/hour · ${tr(o.mode)}</p><p class="small">${o.blockStart?`Internal use: ${date(o.blockStart)} – ${date(o.blockEnd)}`:'No internal-use reservation'}</p><p class="small">Verification: simulated authorization · Health: illustrative · Safety limits: ${o.safety||85}°C</p><div class="row" style="margin-top:12px">${btn('Availability','availability','','clock',`data-id="${o.id}"`)}${btn('Edit price','editOffer','','wallet',`data-id="${o.id}"`)}${btn('Simulate disconnection','disconnect','danger','',`data-id="${o.id}"`)}</div></div>`).join('')}</div>`:empty('Connect your first GPU','Use the guided onboarding to discover hardware specifications, configure sharing conditions and publish a sample offer.',btn('Connect hardware','connectHardware','primary','gpu')))}<div style="height:16px"></div><div class="widecols">${section('Rentals & calendar','Guaranteed bookings are protected from later internal-use conflicts.',rs.length?rentalsTable(rs):empty('No rentals','Publish a GPU, then reserve it for a demo project from the marketplace.'))}${section('Provider analytics','Utilization and earnings derived from local demo receipts.',`<div class="chart" aria-label="Illustrative utilization">${Array.from({length:10},(_,i)=>`<i class="bar ${i%2?'alt':''}" style="height:${rs.length?Math.min(100,(i+1)*rs.length*11):4}%"></i>`).join('')}</div><div class="chart-labels"><span>Illustrative history</span><span>Now</span></div><div class="rule"></div><div class="between"><span>Completed receipts</span><strong>${receipts.length}</strong></div><div class="between"><span>Commission (demo 10%)</span><strong>${money(receipts.reduce((v,r)=>v+store.netReceipt(r).commission,0))}</strong></div><div class="rule"></div>${link('Billing','billing','text')}`)}</div>`;
 }
 
 function agentCard(a) {
@@ -498,7 +498,7 @@ function agents() {
 }
 
 function billing() {
-  return heading('Billing', 'Demo budget, usage receipts, commissions and settlement status.', btn('Edit budget', 'budget', 'primary', 'wallet')) + `<div class="grid g4">${metric('Organization budget',num(s.budget)+' <small>toman</small>','Illustrative authorized ceiling','wallet')}${metric('Reserved',num(store.held())+' <small>toman</small>','Current estimated commitments','clock')}${metric('Metered usage',num(store.spent())+' <small>toman</small>','Demo receipts after release','activity')}${metric('Available budget',num(store.remaining())+' <small>toman</small>','Budget less usage and holds','shield')}</div><div class="note" style="margin:18px 0">This is a financial simulation. No deposits, withdrawals, payment collection or payouts occur. Compute charges use simulated minute-level metering; demo storage is free.</div>${section('Rental receipts','Released compute has stopped metering.',s.receipts.length?`<div class="tablewrap"><table><thead><tr><th>Rental</th><th>Date</th><th>Minutes</th><th>Amount</th><th>Commission</th><th>Provider net</th><th>Status</th></tr></thead><tbody>${s.receipts.map(r=>`<tr><td>${esc(r.model)}</td><td>${date(r.date)}</td><td>${r.minutes}</td><td>${money(r.amount)}</td><td>${money(r.commission)}</td><td>${money(r.amount-r.commission)}</td><td>${pill('Illustrative')}</td></tr>`).join('')}</tbody></table></div>`:empty('No receipts yet','Release an active reservation to create a simulated receipt.'),btn('Export receipts','exportReceipts','','download'))}<div style="height:16px"></div>${section('Settlement & adjustments','Provider earnings remain illustrative and unpaid.',`<div class="between"><span>Settlement status</span><span class="pill neutral">No live settlement</span></div><div class="rule"></div><div class="between"><span>Dispute or adjustment</span>${btn('Submit request','ticket','','help')}</div>`)}`;
+  return heading('Billing', 'Demo budget, usage receipts, commissions and settlement status.', btn('Edit budget', 'budget', 'primary', 'wallet')) + `<div class="grid g4">${metric('Organization budget',num(s.budget)+' <small>toman</small>','Illustrative authorized ceiling','wallet')}${metric('Reserved',num(store.held())+' <small>toman</small>','Current estimated commitments','clock')}${metric('Metered usage',num(store.spent())+' <small>toman</small>','Demo receipts after release','activity')}${metric('Available budget',num(store.remaining())+' <small>toman</small>','Budget less usage and holds','shield')}</div><div class="note" style="margin:18px 0">This is a financial simulation. No deposits, withdrawals, payment collection or payouts occur. Compute charges use simulated minute-level metering; demo storage is free.</div>${section('Rental receipts','Released compute has stopped metering.',s.receipts.length?`<div class="tablewrap"><table><thead><tr><th>Rental</th><th>Date</th><th>Minutes</th><th>Amount</th><th>Commission</th><th>Provider net</th><th>Status</th><th>Actions</th></tr></thead><tbody>${s.receipts.map(r=>`<tr><td>${esc(r.model)}</td><td>${date(r.date)}</td><td>${r.minutes}</td><td>${money(store.netReceipt(r).amount)}</td><td>${money(store.netReceipt(r).commission)}</td><td>${money(store.netReceipt(r).providerNet)}</td><td>${pill('Illustrative')}${store.netReceipt(r).refunded?` <small>Refunded ${money(store.netReceipt(r).refunded)}</small>`:''}</td><td>${store.netReceipt(r).amount?btn('Request adjustment','refund','text','',`data-id="${r.id}"`):'—'}</td></tr>`).join('')}</tbody></table></div>`:empty('No receipts yet','Release an active reservation to create a simulated receipt.'),btn('Export receipts','exportReceipts','','download'))}<div style="height:16px"></div>${section('Settlement & adjustments','Provider earnings remain illustrative and unpaid.',`<div class="between"><span>Settlement status</span><span class="pill neutral">No live settlement</span></div><div class="rule"></div><div class="between"><span>Dispute or adjustment</span>${btn('Submit request','ticket','','help')}</div><div class="rule"></div>${s.adjustments.length?s.adjustments.map(a=>`<div class="list-item"><div class="item-main"><strong>${money(a.amount)} · ${esc(a.reason)}</strong><p>Illustrative refund / settlement adjustment · ${date(a.at)}</p></div><div class="row">${pill(a.status)}${a.status==='Pending'?btn('Approve adjustment','approveRefund','primary','',`data-id="${a.id}"`)+btn('Deny','denyRefund','danger','',`data-id="${a.id}"`):''}</div></div>`).join(''):empty('No adjustments','Use Request adjustment on a metered receipt to simulate a refund approval.')}`)}`;
 }
 
 function org() {
@@ -785,8 +785,24 @@ const actions = {
   }), 'Save')),
   exportReceipts: () => download('tavanex-demo-receipts.json', JSON.stringify({
     demo: true,
-    receipts: s.receipts
+    receipts: s.receipts,
+    adjustments: s.adjustments
   }, null, 2)),
+  refund: d => {
+    const r = s.receipts.find(r => r.id === d.id);
+    show('Request adjustment', form('refund', field('Refund amount (toman)', 'amount', {
+      type: 'number',
+      min: 1,
+      max: r.amount,
+      value: store.netReceipt(r).amount,
+      required: true
+    }) + field('Reason', 'reason', {
+      type: 'textarea',
+      required: true
+    }) + `<div class="note">Illustrative receipt adjustment. No money is collected or returned.</div>`, 'Submit request', `data-id="${r.id}"`));
+  },
+  approveRefund: d => confirm('Approve adjustment', 'The simulated usage balance and provider earnings will be reduced. No real money moves.', 'approveRefund', `data-id="${d.id}"`),
+  denyRefund: d => confirm('Deny adjustment', 'The simulated receipt remains unchanged.', 'denyRefund', `data-id="${d.id}"`),
   orgName: () => show('Edit organization', form('orgName', field('Organization name', 'name', {
     value: s.org,
     required: true
@@ -1009,6 +1025,18 @@ const handlers = {
     s.budget = n;
     store.event('Organization budget updated');
     finish('Budget saved');
+  },
+  refund: (f, d) => {
+    store.requestAdjustment(d.id, +f.amount, f.reason);
+    finish('Demo adjustment requested');
+  },
+  approveRefund: (_, d) => {
+    store.reviewAdjustment(d.id, true);
+    finish('Illustrative adjustment approved');
+  },
+  denyRefund: (_, d) => {
+    store.reviewAdjustment(d.id, false);
+    finish('Illustrative adjustment denied');
   },
   orgName: f => {
     s.org = f.name.trim();

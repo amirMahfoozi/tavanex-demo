@@ -129,6 +129,7 @@
       type: 'system'
     }],
     receipts: [],
+    adjustments: [],
     budget: 500000,
     org: 'Personal workspace',
     members: [{
@@ -145,6 +146,7 @@
       try {
         const raw = JSON.parse(storage?.getItem(KEY));
         this.state = raw?.projects && raw?.offers ? raw : seed();
+        this.state.adjustments ??= [];
       } catch {
         this.state = seed();
       }
@@ -210,8 +212,48 @@
     held() {
       return this.state.rentals.filter(r => ['Active', 'Scheduled', 'Provisioning'].includes(r.status)).reduce((sum, r) => sum + r.cost, 0);
     }
+    netReceipt(receipt) {
+      const refunded = this.state.adjustments.filter(a => a.receiptId === receipt.id && a.status === 'Approved').reduce((sum, a) => sum + a.amount, 0);
+      const amount = Math.max(0, receipt.amount - refunded);
+      const commission = receipt.amount ? Math.round(receipt.commission * amount / receipt.amount) : 0;
+      return {
+        amount,
+        commission,
+        refunded,
+        providerNet: amount - commission
+      };
+    }
     spent() {
-      return this.state.receipts.reduce((s, r) => s + r.amount, 0);
+      return this.state.receipts.reduce((sum, r) => sum + this.netReceipt(r).amount, 0);
+    }
+    requestAdjustment(receiptId, amount, reason) {
+      const receipt = this.state.receipts.find(r => r.id === receiptId);
+      if (!receipt || !Number.isSafeInteger(amount) || amount <= 0 || !reason.trim()) throw Error('Enter a valid receipt, amount and reason.');
+      const committed = this.state.adjustments.filter(a => a.receiptId === receiptId && a.status !== 'Denied').reduce((sum, a) => sum + a.amount, 0);
+      if (amount > receipt.amount - committed) throw Error('Adjustment exceeds the remaining simulated receipt amount.');
+      const adjustment = {
+        id: id(),
+        receiptId,
+        amount,
+        reason: reason.trim(),
+        at: now(),
+        status: 'Pending'
+      };
+      this.state.adjustments.unshift(adjustment);
+      this.event(`Demo adjustment requested: ${amount} toman`, 'billing');
+      return adjustment;
+    }
+    reviewAdjustment(adjustmentId, approve) {
+      const a = this.state.adjustments.find(x => x.id === adjustmentId);
+      if (!a || a.status !== 'Pending') throw Error('Adjustment is no longer pending.');
+      a.status = approve ? 'Approved' : 'Denied';
+      if (approve) {
+        const receipt = this.state.receipts.find(r => r.id === a.receiptId);
+        const rental = this.state.rentals.find(r => r.id === receipt.rentalId);
+        const agent = this.state.agents.find(x => x.id === rental?.agentId);
+        if (agent) agent.used = Math.max(0, agent.used - a.amount);
+      }
+      this.event(`Demo adjustment ${a.status.toLowerCase()}: ${a.amount} toman`, 'billing');
     }
     remaining() {
       return Math.max(0, this.state.budget - this.held() - this.spent());
