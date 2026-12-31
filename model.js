@@ -514,6 +514,8 @@
         return;
       }
       const a = this.agent(q.agentId, q.pid, 'allocate');
+      const offer = this.state.offers.find(o => o.id === q.offerId);
+      if (!offer?.available || this.quote(offer, q.hours) !== q.cost) throw Error('Offer terms changed. Deny this request and ask the agent to submit a new quote.');
       const oldLimit = a.limit;
       a.limit = Math.max(a.limit, a.used + q.cost);
       try {
@@ -547,7 +549,8 @@
     availability(oid, available, blockStart, blockEnd) {
       const o = this.state.offers.find(x => x.id === oid && x.owner);
       if (!o) throw Error('Hardware is not authorized.');
-      if (blockStart && (!blockEnd || blockEnd <= blockStart)) throw Error('Choose a valid internal use window.');
+      const hasWindow = blockStart != null || blockEnd != null;
+      if (hasWindow && (!Number.isFinite(blockStart) || !Number.isFinite(blockEnd) || blockEnd <= blockStart)) throw Error('Choose both valid start and end times for internal use, or clear the window.');
       if (blockStart && this.overlaps(oid, blockStart, blockEnd)) throw Error('Existing rental is protected. Select a different internal-use window.');
       o.available = available;
       o.blockStart = blockStart;

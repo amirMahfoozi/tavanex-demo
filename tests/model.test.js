@@ -114,3 +114,33 @@ st.reviewAdjustment(refund.id, true);
 assert(st.spent() === before - 100 && st.netReceipt(charged).refunded === 100, 'approved adjustment updates usage and receipt');
 rejects(() => st.reviewAdjustment(refund.id, true), 'adjustment cannot be approved twice');
 print('PASS: simulated refund request, bounded review and accounting adjustment');
+const revised = new Tavanex.Store(null);
+const rp = revised.project('Approval review', '', 'PyTorch');
+const ra = revised.grant('Reviewer', rp.id, ['allocate'], 1000, 1, 'Budget autonomy');
+const pending = revised.book({
+  pid: rp.id,
+  offerId: '4090',
+  hours: 1,
+  agentId: ra.id
+}).approval;
+const changedOffer = revised.state.offers.find(o => o.id === '4090');
+changedOffer.price += 1000;
+rejects(() => revised.approve(pending.id, true), 'changed quote cannot be authorized by an old request');
+assert(pending.status === 'Pending' && !revised.active(rp.id) && ra.limit === 1000, 'stale approval leaves grant and allocation unchanged');
+const own = revised.publish({
+  provider: 'Lab',
+  model: 'Test GPU',
+  vram: 24,
+  gpus: 1,
+  cpu: 8,
+  ram: 32,
+  storage: 100,
+  price: 20000,
+  mode: 'Guaranteed'
+});
+rejects(() => revised.availability(own.id, true, null, Date.now() + 10000), 'partial internal-use window rejected');
+revised.availability(own.id, true, Date.now() + 10000, Date.now() + 20000);
+assert(own.blockStart && own.blockEnd, 'valid internal-use window saved');
+revised.availability(own.id, true, null, null);
+assert(own.blockStart === null && own.blockEnd === null, 'internal-use window cleared');
+print('PASS: approval preserves quote authority and internal-use window validation');

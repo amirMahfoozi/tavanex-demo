@@ -21,6 +21,7 @@ let compare = new Set(),
   menu = false,
   marketProject = null,
   filtersExpanded = false,
+  selectedExperiment = null,
   toastTimer;
 const fa = {
   'Overview': 'نمای کلی',
@@ -354,6 +355,68 @@ Object.assign(fa, {
   'Max': 'حداکثر'
 });
 
+Object.assign(fa, {
+  'Experiment details': 'جزئیات آزمایش',
+  'Job progress': 'پیشرفت کار',
+  'Epoch': 'دوره',
+  'Sample loss': 'خطای نمونه',
+  'Sample accuracy': 'دقت نمونه',
+  'Saved outputs': 'خروجی‌های ذخیره‌شده',
+  'Illustrative training loss': 'خطای آموزش نمایشی',
+  'Execution log': 'گزارش اجرا',
+  'Updating': 'در حال به‌روزرسانی',
+  'Archived': 'بایگانی‌شده',
+  'Experiment outputs saved': 'خروجی‌های آزمایش ذخیره شدند',
+  'Download results': 'دریافت نتایج',
+  'Experiment history': 'تاریخچه آزمایش‌ها',
+  'Run your first experiment': 'اولین آزمایش را اجرا کنید',
+  'Monitor progress': 'پایش پیشرفت',
+  'Retrieve artifacts': 'دریافت خروجی‌ها',
+  'Compare results': 'مقایسه نتایج',
+  'Experiment': 'آزمایش',
+  'Accuracy': 'دقت',
+  'Loss': 'خطا',
+  'Epochs': 'دوره‌ها',
+  'Result': 'نتیجه',
+  'Not reached': 'اجرا نشده',
+  'Availability calendar': 'تقویم دسترسی',
+  'Elapsed': 'سپری‌شده',
+  'Resource availability calendar': 'تقویم دسترسی منابع',
+  'Resource': 'منبع',
+  'Booked': 'رزروشده',
+  'Unpublished': 'منتشرنشده',
+  'Internal-use window': 'بازه استفاده داخلی',
+  'Clear window': 'پاک کردن بازه',
+  'Current schedule': 'زمان‌بندی جاری',
+  'Review agent request': 'بررسی درخواست عامل',
+  'Requested resource': 'منبع درخواستی',
+  'Requested authorization': 'مجوز درخواستی',
+  'Previously authorized usage': 'مصرف مجاز قبلی',
+  'Current agent limit': 'سقف فعلی عامل',
+  'Agent limit after approval': 'سقف عامل پس از تأیید',
+  'Organization budget after hold': 'بودجه سازمان پس از رزرو',
+  'Approve request': 'تأیید درخواست',
+  'Notebook workspace preview': 'پیش‌نمایش دفترچه پروژه',
+  'Workspace files': 'فایل‌های فضای کاری',
+  'Demo kernel': 'هسته نمایشی',
+  'Source preview': 'پیش‌نمایش کد',
+  'Illustrative output': 'خروجی نمایشی',
+  'SSH access preview': 'پیش‌نمایش دسترسی SSH',
+  'Connection template': 'الگوی اتصال',
+  'Example command': 'فرمان نمونه',
+  'Copy template': 'کپی الگو',
+  'Access duration': 'مدت دسترسی',
+  'Rental window': 'بازه اجاره',
+  'Authentication': 'احراز هویت',
+  'Scoped access': 'دسترسی محدود',
+  'Terminal preview': 'پیش‌نمایش ترمینال',
+  'Local simulation': 'شبیه‌سازی محلی',
+  'Demo command': 'فرمان نمایشی',
+  'Submit': 'ارسال',
+  'Try': 'امتحان کنید',
+  'Cancel job': 'لغو کار'
+});
+
 function localize(root) {
   if (s.lang !== 'fa') return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -654,6 +717,86 @@ function rentalsTable(rs) {
   return `<div class="tablewrap"><table><thead><tr><th>GPU</th><th>Project</th><th>Status</th><th>Ends</th><th>Authorized estimate</th><th>Action</th></tr></thead><tbody>${rs.map(r=>`<tr><td><strong>${esc(r.model)}</strong></td><td>${esc(store.getProject(r.pid).name)}</td><td>${pill(r.status)}</td><td>${date(r.end)}</td><td>${money(r.cost)}</td><td>${link('Open project','project/'+r.pid,'text')}</td></tr>`).join('')}</tbody></table></div>`;
 }
 
+
+const sampleLoss = [1.18, 0.91, 0.75, 0.64, 0.52, 0.44, 0.37, 0.31, 0.27, 0.24];
+
+function experimentTrace(job) {
+  const count = Math.max(0, Math.min(sampleLoss.length, Math.floor(job.progress / 10)));
+  return sampleLoss.slice(0, count);
+}
+
+function experimentLog(job) {
+  const training = experimentTrace(job).map((loss, i) => `[demo] Epoch ${i+1}/10 · illustrative loss ${loss.toFixed(2)}`);
+  return [...job.logs.slice(0, 3), ...training, ...job.logs.slice(3), `[demo] ${job.status} · progress ${job.progress}%`].join('\n');
+}
+
+function experimentResult(project, job) {
+  const artifact = project.files.find(f => f.type === 'Artifact' && f.name.endsWith(`-${job.id.slice(0,5)}-results.json`));
+  if (!artifact) return null;
+  try {
+    const result = JSON.parse(artifact.content);
+    return result.illustrative === true && Number.isFinite(result.accuracy) && Number.isFinite(result.loss) ? {
+      ...result,
+      artifact
+    } : null;
+  } catch {
+    return null;
+  }
+}
+
+function experimentHardware(job) {
+  return s.rentals.find(r => r.id === job.rentalId)?.model || dual('Previous allocation', 'تخصیص قبلی');
+}
+
+function runActions(project, job) {
+  const data = `data-pid="${project.id}" data-id="${job.id}"`;
+  return btn('Logs', 'logs', '', 'terminal', data) + (job.status === 'Running' ? btn('Cancel job', 'cancelJob', 'danger', '', data) : ['Failed', 'Interrupted'].includes(job.status) ? btn('Retry', 'retry', 'primary', '', data) : job.status === 'Completed' ? btn('View artifacts', 'projectTab', 'primary', 'download', 'data-tab="Artifacts"') : '');
+}
+
+function experimentMonitor(project, job) {
+  const trace = experimentTrace(job),
+    result = experimentResult(project, job);
+  const running = job.status === 'Running',
+    finalSuccess = job.status === 'Completed',
+    failed = ['Failed', 'Interrupted', 'Cancelled'].includes(job.status);
+  const progress = Math.min(100, Math.max(0, job.progress));
+  const last = trace.at(-1);
+  const graph = sampleLoss.map((loss, i) => {
+    const observed = i < trace.length;
+    return `<div class="loss-column"><div class="loss-bar-area"><i class="loss-bar ${observed?'observed':''}" style="height:${loss/1.24*100}%" title="${tr('Epoch')} ${i+1}: ${observed?loss.toFixed(2):tr('Not reached')}"></i></div><span>${num(i+1)}</span></div>`;
+  }).join('');
+  return `<div class="experiment-monitor panel"><div class="run-monitor-head"><div class="run-identity"><span class="run-symbol">${ico('activity')}</span><div><small>${tr('Experiment details')}</small><h2>${esc(job.name)}</h2><p>${esc(experimentHardware(job))} · ${job.agentId?tr('Agent run'):tr('User run')} · ${date(job.started)}</p></div></div><div class="row">${pill(job.status)}${runActions(project,job)}</div></div>
+  <div class="monitor-progress"><div><span>${tr('Job progress')}</span><strong>${num(progress)}%</strong></div><div class="progress" role="progressbar" aria-label="${tr('Job progress')}" aria-valuenow="${progress}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progress}%"></i></div><small>${running?dual('Simulated job is running. Updates appear automatically.','کار نمایشی در حال اجراست و به‌صورت خودکار به‌روز می‌شود.'):finalSuccess?dual('Demo job completed and saved its results.','کار نمایشی تکمیل شد و نتایج آن ذخیره شده است.'):dual('The demo job stopped. Inspect logs or retry when ready.','کار نمایشی متوقف شد. گزارش‌ها را بررسی یا دوباره تلاش کنید.')}</small></div>
+  <div class="monitor-stats"><div><small>${tr('Epoch')}</small><strong>${num(trace.length)} <small>/ 10</small></strong></div><div><small>${tr('Sample loss')}</small><strong>${last==null?'—':last.toFixed(2)}</strong></div><div><small>${tr('Sample accuracy')}</small><strong>${result?Math.round(result.accuracy*100)+'%':'—'}</strong></div><div><small>${tr('Saved outputs')}</small><strong>${result?2:0}</strong></div></div>
+  <div class="monitor-detail"><div class="monitor-chart"><div class="between"><div><h3>${tr('Illustrative training loss')}</h3><small>${dual('Example trace, never measured on real hardware.','ردیابی نمونه، بدون اندازه‌گیری واقعی سخت‌افزار.')}</small></div><span class="pill neutral">${tr('Demo mode')}</span></div><div class="loss-chart" role="img" aria-label="${dual('Illustrative loss per completed epoch','خطای نمونه در هر دوره تکمیل‌شده')}"><div class="loss-axis"><span>1.2</span><span>0.8</span><span>0.4</span><span>0</span></div><div class="loss-plot">${graph}</div></div><div class="chart-axis-label">${tr('Epoch')}</div></div>
+  <div class="monitor-log"><div class="monitor-log-head"><div class="row">${ico('terminal')}<strong>${tr('Execution log')}</strong></div><span>${running?tr('Updating'):tr('Archived')}</span></div><pre>${esc(experimentLog(job))}</pre></div></div>
+  ${result?`<div class="monitor-result"><span class="metric-icon">${ico('check')}</span><div><h3>${tr('Experiment outputs saved')}</h3><small>${dual('Illustrative result metrics and checkpoint remain available after release.','معیارهای نمونه و نقطه بازیابی پس از آزادسازی در دسترس می‌مانند.')}</small></div>${btn('Download results','download','','download',`data-pid="${project.id}" data-name="${esc(result.artifact.name)}"`)}</div>`:failed?`<div class="note warning" style="margin-top:16px">${dual('The experiment ended before saving successful results. Review the logs for details.','آزمایش پیش از ذخیره نتایج موفق پایان یافت. گزارش‌ها را بررسی کنید.')}</div>`:''}</div>`;
+}
+
+function experimentWorkspace(project) {
+  const jobs = project.jobs;
+  if (!jobs.length) {
+    return section('Experiments', dual('Submit a workload, observe its progress and retrieve saved outputs.', 'یک کار را ثبت کنید، پیشرفت را مشاهده و خروجی را دریافت کنید.'), `<div class="onboard-panel experiment-onboard"><div class="onboard-copy"><span class="onboard-icon">${ico('activity')}</span><h2>${tr('Run your first experiment')}</h2><p>${dual('Try the browser-local training workflow with an attached GPU reservation.','گردش کار آموزش نمایشی را با رزرو GPU متصل تجربه کنید.')}</p>${store.active(project.id)?.status==='Active'?btn('Run experiment','run','primary','terminal',`data-pid="${project.id}"`):btn('Attach compute','attach','primary','gpu',`data-pid="${project.id}"`)}</div><div class="onboard-steps"><div><span>${ico('terminal')}</span><div><strong>${tr('Submit job')}</strong><small>${tr('Choose an experiment scenario')}</small></div></div><div><span>${ico('activity')}</span><div><strong>${tr('Monitor progress')}</strong><small>${dual('View the demo losses and logs','مشاهده خطاها و گزارش‌های نمایشی')}</small></div></div><div><span>${ico('download')}</span><div><strong>${tr('Retrieve artifacts')}</strong><small>${dual('Download results and checkpoints','دریافت خروجی‌ها و نقاط بازیابی')}</small></div></div></div></div>`);
+  }
+  const current = jobs.find(j => j.id === selectedExperiment) || jobs.find(j => j.status === 'Running') || jobs[0];
+  const completed = jobs.filter(j => experimentResult(project, j));
+  return `<div class="experiments-head between"><div><h2>${tr('Experiments')}</h2><p>${dual('Monitor simulated jobs, review logs and compare saved results.','کارهای نمایشی را پایش کنید، گزارش‌ها و نتایج ذخیره‌شده را مقایسه کنید.')}</p></div><div class="row">${completed.length>1?btn('Compare results','compareRuns','','activity',`data-pid="${project.id}"`):''}${btn('Run experiment','run','primary','terminal',`data-pid="${project.id}"`)}</div></div>
+    ${experimentMonitor(project,current)}<div class="dashboard-bottom">${section('Experiment history',dual('Select a run to inspect its metrics and logs.','یک اجرا را برای بررسی معیارها و گزارش‌ها انتخاب کنید.'),`<div class="run-list">${jobs.map(j=>`<button type="button" class="run-list-item ${j.id===current.id?'selected':''}" aria-pressed="${j.id===current.id}" data-action="selectExperiment" data-id="${j.id}"><span class="metric-icon">${ico('activity')}</span><span class="run-list-name"><strong>${esc(j.name)}</strong><small>${esc(experimentHardware(j))} · ${date(j.started)}</small></span><span class="run-list-progress">${num(j.progress)}%<span class="progress"><i style="width:${j.progress}%"></i></span></span>${pill(j.status)}</button>`).join('')}</div>`)}</div>`;
+}
+
+function compareExperimentResults(pid) {
+  const p = store.getProject(pid),
+    completed = p.jobs.map(job => ({
+      job,
+      result: experimentResult(p, job)
+    })).filter(x => x.result);
+  if (completed.length < 2) {
+    show('Compare results', empty('Two completed runs required', 'Complete two illustrative experiments to compare their saved metrics.'));
+    return;
+  }
+  show('Compare results', `<div class="note">${dual('Metrics come from saved illustrative result files. They do not represent measured performance.','معیارها از فایل‌های نتایج نمایشی ذخیره‌شده خوانده می‌شوند و عملکرد واقعی را نشان نمی‌دهند.')}</div><div class="tablewrap" style="margin-top:14px"><table><thead><tr><th>${tr('Experiment')}</th><th>GPU</th><th>${tr('Accuracy')}</th><th>${tr('Loss')}</th><th>${tr('Epochs')}</th><th>${tr('Result')}</th></tr></thead><tbody>${completed.map(({job,result})=>`<tr><td><strong>${esc(job.name)}</strong><br><small>${date(job.started)}</small></td><td>${esc(experimentHardware(job))}</td><td>${Math.round(result.accuracy*100)}%</td><td>${result.loss.toFixed(2)}</td><td>${num(result.epochs)}</td><td>${btn('Download','download','text','download',`data-pid="${p.id}" data-name="${esc(result.artifact.name)}"`)}</td></tr>`).join('')}</tbody></table></div>`, true);
+}
+
 function projectStudio(pid) {
   let p;
   try {
@@ -712,7 +855,7 @@ function projectStudio(pid) {
       body += `<div style="height:16px"></div>${section('Resource monitoring','Illustrative GPU samples and simulated minute-level usage; no physical telemetry.',`<div class="grid g4">${metric('GPU utilization',utilization+'%','Illustrative sample','activity')}${metric('GPU memory',memory+' / '+offer.vram+' <small>GB</small>','Illustrative sample','gpu')}${metric('Accumulated charges',money(usage.amount),usage.minutes+' demo minutes','wallet')}${metric('Remaining budget',money(store.remaining()),'Organization available authorization','shield')}</div><div class="note" style="margin-top:14px">Connectivity: ${r.status==='Active'?'simulated connected':esc(r.status)} · The charge estimate updates with demo elapsed time.</div>`)}`;
     }
   } else if (tab === 'Experiments') {
-    body = section('Experiments', 'Illustrative background job lifecycle, logs and outputs.', p.jobs.length ? `<div class="stack">${p.jobs.map(j=>`<article class="panel" style="box-shadow:none"><div class="between"><div><h3>${esc(j.name)}</h3><small>${date(j.started)} · ${j.agentId?'Agent run':'User run'}</small></div>${pill(j.status)}</div><div class="progress" style="margin:12px 0"><i style="width:${j.progress}%"></i></div><div class="between"><small>Progress ${j.progress}% · illustrative</small><div class="row">${btn('Logs','logs','','terminal',`data-pid="${p.id}" data-id="${j.id}"`)}${j.status==='Running'?btn('Cancel','cancelJob','danger','',`data-pid="${p.id}" data-id="${j.id}"`):j.status==='Failed'||j.status==='Interrupted'?btn('Retry','retry','primary','',`data-pid="${p.id}" data-id="${j.id}"`):btn('View artifacts','projectTab','text','','data-tab="Artifacts"')}</div></div></article>`).join('')}</div>` : empty('No experiments', 'Attach active compute and run an illustrative training job.'), btn('Run experiment', 'run', 'primary', 'terminal', `data-pid="${p.id}"`));
+    body = experimentWorkspace(p);
   } else {
     body = section('Authorized agents', 'Project-specific grants and activity.', s.agents.filter(a => a.pid === p.id).map(a => agentCard(a)).join('') || empty('No agents authorized', 'Create a scoped agent grant to operate this workspace.'), btn('New agent', 'newAgent', 'primary', 'agent', `data-pid="${p.id}"`));
   }
@@ -729,6 +872,42 @@ function projectStudio(pid) {
     <nav class="tabs studio-tabs" aria-label="${tr('Project sections')}">${tabs.map(t=>`<button type="button" class="tab ${tab===t?'active':''}" data-action="projectTab" data-tab="${t}" ${tab===t?'aria-current="page"':''}>${ico(tabIcons[t])}<span>${esc(tr(t))}</span>${t==='Files & data'&&p.files.length?`<small>${num(p.files.length)}</small>`:''}</button>`).join('')}</nav><div class="studio-body">${body}</div>`;
 }
 
+
+function toLocalDateTime(timestamp) {
+  if (!timestamp) return '';
+  const value = new Date(timestamp),
+    local = new Date(value.getTime() - value.getTimezoneOffset() * 60000);
+  return local.toISOString().slice(0, 16);
+}
+
+function providerCalendar(offers, showAction = true) {
+  const day = new Date();
+  day.setHours(0, 0, 0, 0);
+  const start = day.getTime(),
+    hour = 3600000,
+    days = 7,
+    slotsPerDay = 4;
+  const labels = Array.from({
+    length: days
+  }, (_, i) => new Date(start + i * 24 * hour).toLocaleDateString(s.lang === 'fa' ? 'fa-IR' : 'en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric'
+  }));
+  const colors = {
+    booked: 'Booked',
+    internal: 'Internal use',
+    unavailable: 'Unpublished',
+    available: 'Available',
+    elapsed: 'Elapsed'
+  };
+  return `<div class="provider-calendar"><div class="calendar-legend">${Object.entries(colors).map(([kind,label])=>`<span><i class="calendar-cell ${kind}"></i>${tr(label)}</span>`).join('')}</div><div class="calendar-scroll" tabindex="0" aria-label="${tr('Resource availability calendar')}"><table class="calendar-table"><thead><tr><th scope="col">${tr('Resource')}</th>${labels.map(label=>`<th scope="col">${esc(label)}</th>`).join('')}${showAction?`<th scope="col">${tr('Action')}</th>`:''}</tr></thead><tbody>${offers.map(o=>`<tr><th scope="row"><strong>${esc(o.model)}</strong><small>${esc(o.provider)}</small></th>${Array.from({length:days},(_,d)=>`<td><div class="calendar-day">${Array.from({length:slotsPerDay},(_,slot)=>{const from=start+(d*24+slot*6)*hour,to=from+6*hour;const kind=to<=now()?'elapsed':store.overlaps(o.id,from,to)?'booked':o.blockStart&&from<o.blockEnd&&o.blockStart<to?'internal':o.available?'available':'unavailable';const label=`${date(from)} – ${date(to)} · ${tr(colors[kind])}`;return `<i class="calendar-cell ${kind}" role="img" aria-label="${esc(label)}" title="${esc(label)}"></i>`;}).join('')}</div></td>`).join('')}${showAction?`<td>${btn('Availability','availability','text','clock',`data-id="${o.id}"`)}</td>`:''}</tr>`).join('')}</tbody></table></div><small class="calendar-footnote">${dual('Each block represents six hours in your browser’s local time. Any overlapping reservation or internal-use window marks that block.','هر خانه شش ساعت در زمان محلی مرورگر است. رزرو یا استفاده داخلی همپوشان آن خانه را مشخص می‌کند.')}</small></div>`;
+}
+
+function availabilityModal(offer) {
+  show('Resource availability', form('availability', `<div class="booking-offer"><span class="gpu-icon">${ico('gpu')}</span><div><h3>${esc(offer.model)}</h3><small>${esc(offer.provider)}</small></div>${pill(offer.available?'Available':'Unpublished')}</div>${field('Publication','published',{options:[['yes','Published'],['no','Unpublished']],value:offer.available?'yes':'no'})}<div class="form-divider between"><h3>${tr('Internal-use window')}</h3>${btn('Clear window','clearAvailabilityWindow','text','close')}</div><div class="form-two">${field('Internal use starts','start',{type:'datetime-local',value:toLocalDateTime(offer.blockStart)})}${field('Internal use ends','end',{type:'datetime-local',value:toLocalDateTime(offer.blockEnd)})}</div><div class="note">${ico('shield')} ${dual('A new internal-use window cannot overlap an existing reservation. Unpublishing prevents new bookings and retains existing rentals.','بازه استفاده داخلی جدید نمی‌تواند با رزرو موجود همپوشانی داشته باشد. لغو انتشار رزروهای جدید را مسدود و اجاره‌های موجود را حفظ می‌کند.')}</div><div class="form-divider"><h3>${tr('Current schedule')}</h3></div>${providerCalendar([offer],false)}`, 'Save', `data-id="${offer.id}"`), true);
+}
+
 function provider() {
   const owned = s.offers.filter(o => o.owner),
     rs = s.rentals.filter(r => owned.some(o => o.id === r.offerId));
@@ -742,8 +921,26 @@ function provider() {
   return heading('Provider Console', dual('Publish resources and manage availability, rentals and earnings.', 'منابع را منتشر کرده و دسترسی، اجاره و درآمد را مدیریت کنید.'), owned.length ? btn('Connect hardware', 'connectHardware', 'primary', 'plus') : '') +
     (!owned.length ? onboarding : '') + `<div class="grid g4 metric-grid">${metric('Published resources',num(published.length),tr('Demo inventory'),'gpu')}${metric('Connected hardware',num(owned.length),tr('Configured resources'),'activity')}${metric('Active rentals',num(active.length),tr('Current rental windows'),'clock')}${metric('Provider earnings',num(earnings)+' <small>'+tr('Toman')+'</small>',tr('Illustrative, unpaid'),'wallet')}</div>
     ${owned.length?`<div class="provider-inventory">${section('Hardware inventory',dual('Manage demo resources and their sharing policies.','منابع نمایشی و سیاست‌های اشتراک را مدیریت کنید.'),inventory,btn('Connect hardware','connectHardware','','plus'))}</div>`:''}
+    ${owned.length?`<div class="dashboard-bottom">${section('Availability calendar',dual('Seven days of actual browser-local rental and internal-use windows.','هفت روز بازه رزرو و استفاده داخلی ثبت‌شده در مرورگر.'),providerCalendar(owned))}</div>`:''}
     <div class="dashboard-bottom widecols">${section('Rentals & calendar',dual('Existing guaranteed reservations are protected.','رزروهای تضمینی جاری محافظت می‌شوند.'),rs.length?rentalsTable(rs):`<div class="inline-empty"><span class="metric-icon">${ico('clock')}</span><div><h3>${tr('No rentals')}</h3><p>${dual('Published resources can be booked in Marketplace.','منابع منتشرشده در بازار قابل رزرو هستند.')}</p></div>${link('Marketplace','market','text')}</div>`)}
     ${section('Provider earnings',dual('Derived from your local demo receipts.','برگرفته از رسیدهای نمایشی محلی.'),`<div class="provider-stat"><span>${tr('Currently rented')}</span><strong>${active.length} / ${owned.length}</strong></div><div class="progress" style="margin:10px 0 13px"><i style="width:${owned.length?Math.min(100,active.length/owned.length*100):0}%"></i></div><div class="list-item"><span>${tr('Completed receipts')}</span><strong>${receipts.length}</strong></div><div class="list-item"><span>${tr('Commission (demo 10%)')}</span><strong>${money(commission)}</strong></div><div class="list-item"><span>${tr('Net earnings')}</span><strong>${money(earnings)}</strong></div><div class="note" style="margin-top:12px">${dual('Illustrative receipts. No payouts or real settlement occur.','رسیدهای نمایشی؛ بدون پرداخت یا تسویه واقعی.')}</div>`,link('Billing','billing','text'))}</div>`;
+}
+
+
+function approvalReview(requestId) {
+  const q = s.approvals.find(q => q.id === requestId);
+  if (!q || q.status !== 'Pending') throw Error('Request is no longer pending.');
+  const a = s.agents.find(a => a.id === q.agentId),
+    o = s.offers.find(o => o.id === q.offerId),
+    project = store.getProject(q.pid);
+  const newLimit = Math.max(a.limit, a.used + q.cost),
+    increase = newLimit - a.limit;
+  const priceChanged = !o.available || store.quote(o, q.hours) !== q.cost;
+  const available = store.remaining() >= q.cost;
+  const grantActive = a.status === 'Active' && a.expiry > now();
+  const body = `<div class="approval-review"><div class="booking-offer"><span class="agent-symbol">${ico('agent')}</span><div><h3>${esc(a.name)}</h3><small>${esc(project.name)}</small></div>${pill(q.status)}</div><div class="approval-request-device"><span class="gpu-icon">${ico('gpu')}</span><div><small>${tr('Requested resource')}</small><strong>${esc(o.model)} · ${q.hours} h</strong><p>${esc(o.provider)} · ${tr(o.mode)}</p></div></div><div class="booking-summary"><div class="between"><span>${tr('Requested authorization')}</span><strong>${money(q.cost)}</strong></div><div class="between"><span>${tr('Previously authorized usage')}</span><strong>${money(a.used)}</strong></div><div class="between"><span>${tr('Current agent limit')}</span><strong>${money(a.limit)}</strong></div><div class="rule"></div><div class="between booking-total"><div><strong>${tr('Agent limit after approval')}</strong><small>${increase?dual('Additional authorization required','نیازمند افزایش مجوز'):dual('Within the current authorization','در محدوده مجوز فعلی')}</small></div><strong>${money(newLimit)}</strong></div><div class="between"><span>${tr('Organization budget after hold')}</span><strong>${money(Math.max(0,store.remaining()-q.cost))}</strong></div></div>${!grantActive?`<div class="note warning">${dual('The agent grant has expired or been revoked. Create a new grant before allocating compute.','مجوز عامل منقضی یا لغو شده است. پیش از تخصیص پردازش مجوز جدید ایجاد کنید.')}</div>`:priceChanged?`<div class="note warning">${dual('Offer availability or price has changed. Deny this request and ask the agent to submit a new quote.','قیمت پیشنهاد تغییر کرده است. درخواست را رد کرده و از عامل بخواهید برآورد جدید ارسال کند.')}</div>`:!available?`<div class="note warning">${dual('The workspace has insufficient available budget for this request.','بودجه در دسترس برای این درخواست کافی نیست.')}</div>`:`<div class="note">${ico('shield')} ${dual('Approving this request reserves illustrative compute and increases the agent limit only when needed.','تأیید درخواست، پردازش نمایشی را رزرو کرده و سقف عامل را فقط در صورت نیاز افزایش می‌دهد.')}</div>`}</div>`;
+  show('Review agent request', form('approve', body, 'Approve request', `data-id="${q.id}"`));
+  if (!grantActive || priceChanged || !available) modal.querySelector('button[type=submit]').disabled = true;
 }
 
 function agentCard(a) {
@@ -819,6 +1016,7 @@ function render() {
   app.innerHTML = shell(route, body);
   localize(app);
   syncNavigationAccessibility();
+  keepActiveStudioTabVisible();
   if (store.storageFailed) app.querySelector('.demo-strip').append(' · Browser storage unavailable');
 }
 
@@ -826,7 +1024,20 @@ function syncNavigationAccessibility() {
   const nav = document.querySelector('.sidebar');
   if (nav) nav.inert = window.matchMedia('(max-width:760px)').matches && !menu;
 }
-window.matchMedia('(max-width:760px)').addEventListener('change', syncNavigationAccessibility);
+
+function keepActiveStudioTabVisible() {
+  const nav = document.querySelector('.studio-tabs');
+  const active = nav?.querySelector('.tab.active');
+  if (!active) return;
+  const bounds = nav.getBoundingClientRect(),
+    current = active.getBoundingClientRect();
+  if (current.left < bounds.left) nav.scrollLeft += current.left - bounds.left - 5;
+  else if (current.right > bounds.right) nav.scrollLeft += current.right - bounds.right + 5;
+}
+window.matchMedia('(max-width:760px)').addEventListener('change', () => {
+  syncNavigationAccessibility();
+  keepActiveStudioTabVisible();
+});
 
 function finish(message, route) {
   modal.close();
@@ -955,6 +1166,52 @@ function updateAgentOperationFields() {
   if (a && !a.scopes.includes(scope)) hint.textContent = dual('This operation requires an additional scope.', 'این عملیات به دامنه دسترسی اضافی نیاز دارد.');
 }
 
+
+function sessionPreview(pid, kind) {
+  if (store.active(pid)?.status !== 'Active') throw Error('An active rental is required.');
+  const project = store.getProject(pid),
+    r = store.active(pid);
+  const heading = `<div class="session-header"><span class="gpu-icon">${ico('gpu')}</span><div><h3>${esc(project.name)}</h3><small>${esc(r.model)} · ${esc(project.environment)}</small></div>${pill('Illustrative')}</div>`;
+  const notice = `<div class="note session-notice">${ico('shield')} ${dual('Browser-local preview. No notebook, SSH connection or command is executed on a server.','پیش‌نمایش محلی مرورگر؛ هیچ دفترچه، اتصال SSH یا فرمانی در سرور اجرا نمی‌شود.')}</div>`;
+  const runButton = btn('Run experiment', 'run', 'primary', 'terminal', `data-pid="${pid}"`);
+  if (kind === 'JupyterLab') {
+    const code = project.files.find(f => f.type === 'Code'),
+      job = project.jobs.find(j => j.status === 'Completed'),
+      result = job ? experimentResult(project, job) : null;
+    show('Notebook workspace preview', heading + notice + `<div class="notebook-preview"><aside class="notebook-files"><h3>${tr('Workspace files')}</h3>${project.files.slice(0,8).map(f=>`<button type="button" class="notebook-file ${f===code?'selected':''}" data-action="viewFile" data-pid="${pid}" data-name="${esc(f.name)}">${ico('file')}<span>${esc(f.name)}</span></button>`).join('')||`<small>${tr('No files yet')}</small>`}</aside><div class="notebook-main"><div class="notebook-toolbar"><div class="row"><span class="pill">${tr('Demo kernel')}</span><small>${esc(project.environment)}</small></div>${runButton}</div><div class="notebook-cell"><small>${tr('Source preview')} · ${esc(code?.name||'notebook.py')}</small><pre>${esc(code?.content.slice(0,3000)||'# Add project code before submitting a simulated job.')}</pre></div><div class="notebook-output"><strong>${tr('Illustrative output')}</strong><pre>${result?esc(JSON.stringify({illustrative:true,accuracy:result.accuracy,loss:result.loss,epochs:result.epochs},null,2)):dual('[demo] Submit an illustrative job to retrieve results.','[demo] یک کار نمایشی ثبت کنید تا نتایج را دریافت کنید.')}</pre></div></div></div><div class="modal-actions">${btn('Close','close') }${runButton}</div>`, true);
+    return;
+  }
+  if (kind === 'SSH session') {
+    show('SSH access preview', heading + notice + `<div class="ssh-preview"><h3>${tr('Connection template')}</h3><p>${dual('A reviewed private installation would provide its own short-lived access details. This is an unusable example.','نسخه خصوصی بررسی‌شده اطلاعات دسترسی کوتاه‌مدت خود را ارائه می‌کند. این فقط نمونه‌ای غیرقابل استفاده است.')}</p><label for="ssh-template">${tr('Example command')}</label><div class="ssh-command"><textarea id="ssh-template" readonly rows="2">ssh -p &lt;port&gt; &lt;user&gt;@&lt;host&gt;</textarea>${btn('Copy template','copySSH','','file')}</div><div class="grid g2"><div class="panel"><small>${tr('Access duration')}</small><h3>${r.hours} h</h3><p>${tr('Rental window')}</p></div><div class="panel"><small>${tr('Authentication')}</small><h3>${tr('Scoped access')}</h3><p>${dual('Placeholder only','فقط نمونه')}</p></div></div></div><div class="modal-actions">${btn('Close','close')}${runButton}</div>`, true);
+    return;
+  }
+  show('Terminal preview', heading + notice + `<div class="terminal-preview"><div class="terminal-toolbar"><div class="row">${ico('terminal')}<strong>tavanex@demo:/workspace</strong></div><span>${tr('Local simulation')}</span></div><pre id="terminal-output" role="log" aria-live="polite">Tavanex workspace preview\nType help to list supported demonstration commands.\n</pre><form data-form="terminalCommand" data-pid="${pid}" class="terminal-input-row"><label for="terminal-command" class="terminal-prompt">$</label><input id="terminal-command" name="command" type="text" autocomplete="off" spellcheck="false" placeholder="help" aria-label="${tr('Demo command')}" required maxlength="250"><button class="btn primary" type="submit">${tr('Submit')}</button></form></div><div class="terminal-commands"><small>${tr('Try')}</small>${['help','pwd','ls','status'].map(command=>btn(command,'terminalPreset','text','',`data-command="${command}"`)).join('')}</div><div class="modal-actions">${btn('Close','close')}${runButton}</div>`, true);
+}
+
+function terminalCommand(pid, raw) {
+  const command = raw.trim();
+  if (!command) return;
+  const project = store.getProject(pid),
+    r = store.active(pid),
+    output = document.querySelector('#terminal-output');
+  if (!output) return;
+  let result;
+  if (command === 'clear') {
+    output.textContent = '';
+    return;
+  }
+  if (command === 'help') result = 'Supported demo commands: help, pwd, ls, status, cat <filename>, clear.\nUse Run experiment to demonstrate an execution workflow.';
+  else if (command === 'pwd') result = '/workspace';
+  else if (command === 'ls') result = project.files.map(f => f.name).join('  ') || '(empty workspace)';
+  else if (command === 'status') result = `[demo] ${r?.status||'Detached'} · ${r?.model||'No resource'} · ${project.name}`;
+  else if (command.startsWith('cat ')) {
+    const file = project.files.find(f => f.name === command.slice(4).trim());
+    result = file ? file.content.slice(0, 3000) : 'Demo file not found.';
+  } else result = 'This command is not supported in the browser-local preview. No code was executed. Type help.';
+  output.textContent += `\n$ ${command}\n${result}\n`;
+  output.scrollTop = output.scrollHeight;
+}
+
 function fileModal(pid, name) {
   const f = store.getProject(pid).files.find(x => x.name === name);
   if (!f) throw Error('File unavailable.');
@@ -984,8 +1241,11 @@ const actions = {
   projectTab: d => {
     tab = d.tab;
     render();
-    window.scrollTo(0,0);
-    document.querySelector('.studio-tabs .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    window.scrollTo(0, 0);
+    document.querySelector('.studio-tabs .active')?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest'
+    });
   },
   openStudio: d => {
     tab = d.tab || 'Overview';
@@ -1092,40 +1352,59 @@ const actions = {
       ]
     }) + `<div class="note">This browser-local simulation takes about 10 seconds. It does not execute uploaded code or use a real GPU.</div>`, 'Submit job', `data-pid="${d.pid}"`));
   },
+  selectExperiment: d => {
+    selectedExperiment = d.id;
+    render();
+    document.querySelector('.experiment-monitor')?.scrollIntoView({
+      block: 'start',
+      behavior: 'auto'
+    });
+  },
+  compareRuns: d => compareExperimentResults(d.pid),
   retry: d => {
     const j = store.getProject(d.pid).jobs.find(j => j.id === d.id);
-    store.run(d.pid, j.name + ' · retry');
+    selectedExperiment = store.run(d.pid, j.name + ' · retry').id;
     tab = 'Experiments';
     finish('Retry submitted');
   },
   resume: d => {
-    store.run(d.pid, 'Resume ' + d.name);
+    selectedExperiment = store.run(d.pid, 'Resume ' + d.name).id;
     tab = 'Experiments';
     finish('Checkpoint recovery demo submitted');
   },
   logs: d => {
     const j = store.getProject(d.pid).jobs.find(j => j.id === d.id);
-    show('Experiment logs', `<div class="between"><h3>${esc(j.name)}</h3>${pill(j.status)}</div><pre class="terminal">${esc(j.logs.join('\n'))}\n[demo] progress: ${j.progress}%</pre><p class="small">Illustrative logs; no measured GPU utilization.</p><div class="modal-actions">${btn('Refresh logs','logs','','activity',`data-pid="${d.pid}" data-id="${d.id}"`)}</div>`);
+    show('Experiment logs', `<div class="between"><h3>${esc(j.name)}</h3>${pill(j.status)}</div><pre class="terminal">${esc(experimentLog(j))}</pre><p class="small">Illustrative logs; no measured GPU utilization.</p><div class="modal-actions">${btn('Refresh logs','logs','','activity',`data-pid="${d.pid}" data-id="${d.id}"`)}</div>`);
   },
   cancelJob: d => confirm('Cancel job', 'The demo job stops. Files and compute reservation remain.', 'cancelJob', `data-pid="${d.pid}" data-id="${d.id}"`),
-  session: d => {
-    if (store.active(d.pid)?.status !== 'Active') throw Error('An active rental is required.');
-    show(d.kind, `<div class="note">Illustrative ${esc(d.kind)} session. No SSH, terminal command or notebook executes on any server.</div><pre class="terminal">tavanex@demo:/workspace$ pwd\n/workspace\ntavanex@demo:/workspace$ python train.py\n[demo] Use Run experiment to simulate this workload.</pre><div class="modal-actions">${btn('Run experiment','run','primary','terminal',`data-pid="${d.pid}"`)}</div>`);
+  session: d => sessionPreview(d.pid, d.kind),
+  terminalPreset: d => {
+    const f = modal.querySelector('[data-form=terminalCommand]');
+    if (f) {
+      terminalCommand(f.dataset.pid, d.command);
+      f.elements.command.focus();
+    }
+  },
+  copySSH: async () => {
+    const command = modal.querySelector('#ssh-template');
+    if (!command) return;
+    command.select();
+    try {
+      await navigator.clipboard.writeText(command.value);
+      notify('Example command copied');
+    } catch {
+      if (document.execCommand('copy')) notify('Example command copied');
+      else notify('Select the template text to copy.');
+    }
   },
   connectHardware: () => show('Connect hardware', form('connectHardware', `<p class="form-intro">${dual('Create a sample resource and set the terms for its availability.','یک منبع نمونه بسازید و شرایط دسترسی آن را تعیین کنید.')}</p><div class="form-divider"><h3>${dual('Hardware identity','هویت سخت‌افزار')}</h3></div>${field('Provider name','provider',{required:true,value:'Demo research lab'})}${field('GPU model','model',{required:true,value:'RTX 4080'})}<div class="form-divider"><h3>${dual('Capacity & safety','ظرفیت و ایمنی')}</h3></div><div class="form-two">${field('VRAM (GB)','vram',{type:'number',value:16,min:1,required:true})}${field('GPU count','gpus',{type:'number',value:1,min:1,required:true})}${field('CPU cores','cpu',{type:'number',value:12,min:1,required:true})}${field('RAM (GB)','ram',{type:'number',value:64,min:1,required:true})}${field('Storage (GB)','storage',{type:'number',value:250,min:1,required:true})}${field('Max GPU temperature °C','safety',{type:'number',value:80,min:40,max:90,required:true})}</div><div class="form-divider"><h3>${dual('Rental terms','شرایط اجاره')}</h3></div><div class="form-two">${field('Hourly price (toman)','price',{type:'number',value:32000,min:1,required:true})}${field('Rental terms','mode',{options:['Guaranteed','Interruptible']})}</div><div class="note">${dual('Published demo resources are added to your local marketplace immediately.','منابع نمایشی منتشرشده فوراً به بازار محلی شما اضافه می‌شوند.')}</div><label class="choice terms-choice"><input type="checkbox" name="authorized" required> ${dual('I am authorized to provide this illustrative resource.','من مجاز به ارائه این منبع نمایشی هستم.')}</label>`, 'Publish demo resource')),
-  availability: d => {
-    const o = s.offers.find(o => o.id === d.id);
-    show('Resource availability', form('availability', field('Publication', 'published', {
-      options: [
-        ['yes', 'Published'],
-        ['no', 'Unpublished']
-      ],
-      value: o.available ? 'yes' : 'no'
-    }) + field('Internal use starts', 'start', {
-      type: 'datetime-local'
-    }) + field('Internal use ends', 'end', {
-      type: 'datetime-local'
-    }) + `<p class="small">An internal-use window cannot overlap an existing guaranteed reservation. Unpublishing blocks new bookings and preserves existing rentals.</p>`, 'Save', `data-id="${d.id}"`));
+  availability: d => availabilityModal(s.offers.find(o => o.id === d.id)),
+  clearAvailabilityWindow: () => {
+    const f = modal.querySelector('[data-form=availability]');
+    if (f) {
+      f.elements.start.value = '';
+      f.elements.end.value = '';
+    }
   },
   editOffer: d => {
     const o = s.offers.find(o => o.id === d.id);
@@ -1140,7 +1419,7 @@ const actions = {
   newAgent: d => newAgent(d.pid),
   agentOps: d => agentOps(s.agents.find(a => a.id === d.id)),
   revoke: d => confirm('Revoke access', 'Revocation blocks further operations and releases any active demo rentals attached by this agent.', 'revoke', `data-id="${d.id}"`),
-  approve: d => confirm('Approve request', 'This authorizes the displayed amount and may increase the agent’s spending limit.', 'approve', `data-id="${d.id}"`),
+  approve: d => approvalReview(d.id),
   deny: d => confirm('Deny request', 'The agent cannot allocate this resource under this request.', 'deny', `data-id="${d.id}"`),
   budget: () => show('Edit budget', form('budget', field('Organization budget (toman)', 'budget', {
     type: 'number',
@@ -1187,6 +1466,14 @@ const actions = {
   }), 'Submit demo request'))
 };
 const handlers = {
+  terminalCommand: (f, d) => {
+    terminalCommand(d.pid, f.command);
+    const input = modal.querySelector('#terminal-command');
+    if (input) {
+      input.value = '';
+      input.focus();
+    }
+  },
   reset: () => {
     store.reset();
     compare.clear();
@@ -1203,6 +1490,7 @@ const handlers = {
     tab = 'Overview';
     marketProject = null;
     filtersExpanded = false;
+    selectedExperiment = null;
     finish('Demo reset', 'dashboard');
   },
   newProject: (f) => {
@@ -1284,7 +1572,7 @@ const handlers = {
     finish('Environment saved');
   },
   run: (f, d) => {
-    store.run(d.pid, f.name, f.scenario === 'failure');
+    selectedExperiment = store.run(d.pid, f.name, f.scenario === 'failure').id;
     tab = 'Experiments';
     finish('Demo job submitted');
   },
@@ -1362,7 +1650,7 @@ const handlers = {
     } else if (f.op === 'logs') {
       const jobs = p.jobs.slice(0, 5);
       result = 'Experiment logs inspected.';
-      output = jobs.length ? jobs.map(j => `<h3>${esc(j.name)} · ${esc(j.status)}</h3><pre>${esc(j.logs.join('\n'))}</pre>`).join('') : empty('No experiments', 'No logs are available yet.');
+      output = jobs.length ? jobs.map(j => `<h3>${esc(j.name)} · ${esc(j.status)}</h3><pre>${esc(experimentLog(j))}</pre>`).join('') : empty('No experiments', 'No logs are available yet.');
     } else if (f.op === 'retry') {
       const failed = p.jobs.find(j => ['Failed', 'Interrupted'].includes(j.status));
       if (!failed) throw Error('No failed or interrupted experiment to retry.');
