@@ -13,11 +13,14 @@ let filters = {
   mode: 'All',
   sort: 'recommended',
   workload: '',
-  budget: 0
+  budget: 0,
+  availableOnly: false
 };
 let compare = new Set(),
   tab = 'Overview',
   menu = false,
+  marketProject = null,
+  filtersExpanded = false,
   toastTimer;
 const fa = {
   'Overview': 'نمای کلی',
@@ -272,6 +275,85 @@ Object.assign(fa, {
   'No actual settlement': 'بدون تسویه واقعی'
 });
 
+Object.assign(fa, {
+  'Filters': 'فیلترها',
+  'Hide filters': 'پنهان کردن فیلترها',
+  'View offer': 'مشاهده پیشنهاد',
+  'For providers': 'برای ارائه‌دهندگان',
+  'Open sample project': 'باز کردن پروژه نمونه',
+  'Demo workspace': 'فضای کاری نمایشی',
+  'Local browser session': 'نشست محلی مرورگر',
+  'Main navigation': 'پیمایش اصلی',
+  'Close navigation': 'بستن پیمایش',
+  'Account settings': 'تنظیمات حساب',
+  'Product navigation': 'پیمایش محصول',
+  'Persistent': 'ماندگار',
+  'Allowed': 'مجاز',
+  'Approval required': 'نیازمند تأیید',
+  'Spending limit': 'سقف هزینه',
+  'Your projects': 'پروژه‌های شما',
+  'Create workspace': 'ایجاد فضای کاری',
+  'Choose a GPU': 'انتخاب GPU',
+  'Results ready': 'نتایج آماده',
+  'Save your outputs': 'ذخیره خروجی‌ها',
+  'Browse GPU offers': 'مشاهده پیشنهادهای GPU',
+  'Quick attach': 'اتصال سریع',
+  'No compute attached': 'پردازش متصل نیست',
+  'Latest experiment': 'آخرین آزمایش',
+  'Budget overview': 'نمای بودجه',
+  'remaining': 'باقی‌مانده',
+  'Used': 'مصرف‌شده',
+  'Reserved': 'رزروشده',
+  'files': 'فایل',
+  'experiments': 'آزمایش',
+  'projects': 'پروژه',
+  'Available now only': 'فقط در دسترس اکنون',
+  'available now': 'اکنون در دسترس',
+  'Reserved now': 'اکنون رزروشده',
+  'selected': 'انتخاب‌شده',
+  'selected for comparison': 'انتخاب‌شده برای مقایسه',
+  'Filter offers': 'فیلتر پیشنهادها',
+  'Schedule GPU': 'زمان‌بندی GPU',
+  'toman/h': 'تومان/ساعت',
+  'CPU / RAM': 'پردازنده و حافظه',
+  'New offer': 'پیشنهاد جدید',
+  'Hourly rate': 'نرخ ساعتی',
+  'Hourly price': 'قیمت ساعتی',
+  'Choose rental duration': 'مدت اجاره را انتخاب کنید',
+  '15 min': '۱۵ دقیقه',
+  '1 hour': '۱ ساعت',
+  '4 hours': '۴ ساعت',
+  '8 hours': '۸ ساعت',
+  'Has active rental': 'دارای اجاره فعال',
+  'rental': 'اجاره',
+  'authorized': 'مجاز',
+  'saved outputs': 'خروجی ذخیره‌شده',
+  'Experiments and results': 'آزمایش‌ها و نتایج',
+  'Ready to run': 'آماده اجرا',
+  'Reservation in progress': 'رزرو در حال انجام',
+  'Ready to attach compute': 'آماده اتصال پردازش',
+  'Project sections': 'بخش‌های پروژه',
+  'Persistent workspace': 'فضای کاری ماندگار',
+  'Configured resources': 'منابع پیکربندی‌شده',
+  'Current rental windows': 'بازه‌های اجاره جاری',
+  'Safety policy': 'سیاست ایمنی',
+  'Internal use': 'استفاده داخلی',
+  'Disconnect demo': 'قطع اتصال نمایشی',
+  'Currently rented': 'در حال اجاره',
+  'Completed receipts': 'رسیدهای تکمیل‌شده',
+  'Net earnings': 'درآمد خالص',
+  'Expires': 'پایان اعتبار',
+  'Illustrative, unpaid': 'نمایشی، پرداخت‌نشده',
+  'Remaining budget': 'بودجه باقی‌مانده',
+  'Request adjustment': 'درخواست تعدیل',
+  'Approve adjustment': 'تأیید تعدیل',
+  'No adjustments': 'بدون تعدیل',
+  'No approval requests': 'بدون درخواست تأیید',
+  'Notification history': 'سوابق اعلان‌ها',
+  'Close': 'بستن',
+  'Max': 'حداکثر'
+});
+
 function localize(root) {
   if (s.lang !== 'fa') return;
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
@@ -334,13 +416,13 @@ const ico = name => `<span class="ico" aria-hidden="true"><svg viewBox="0 0 24 2
 const btn = (label, action, cls = '', icon = '', data = '') => `<button type="button" class="btn ${cls}" data-action="${esc(action)}" ${!label?'aria-label="'+esc(action)+'"':''} ${data}>${icon?ico(icon):''}${esc(tr(label))}</button>`;
 const link = (label, route, cls = '', icon = '') => `<a class="btn ${cls}" href="#${esc(route)}" ${!label?'aria-label="'+esc(route)+'"':''}>${icon?ico(icon):''}${esc(tr(label))}</a>`;
 const brand = '<img class="brand" src="assets/brand.png" alt="Tavanex — Power, shared.">';
-const pill = (status) => `<span class="pill ${['Failed','Revoked','Denied','Interrupted','Unavailable','Cancelled'].includes(status)?'bad':['Provisioning','Scheduled','Pending','Interruptible'].includes(status)?'warn':['Released','Ended','Completed','Offline','Unpublished'].includes(status)?'neutral':''}"><span class="status-dot"></span>${esc(tr(status))}</span>`;
+const pill = (status) => `<span class="pill ${['Failed','Revoked','Denied','Interrupted','Unavailable','Cancelled'].includes(status)?'bad':['Provisioning','Scheduled','Pending','Interruptible','Reserved now'].includes(status)?'warn':['Released','Ended','Completed','Offline','Unpublished','Detached','Workspace ready','Expired','Illustrative'].includes(status)?'neutral':''}"><span class="status-dot"></span>${esc(tr(status))}</span>`;
 const empty = (title, desc, action = '') => `<div class="empty"><h3>${esc(tr(title))}</h3><p>${esc(desc)}</p>${action}</div>`;
 const field = (label, name, opts = {}) => `<div class="field ${opts.cls||''}"><label for="f-${name}">${esc(tr(label))}</label>${opts.options?`<select id="f-${name}" name="${name}">${opts.options.map(o=>{const [v,l]=Array.isArray(o)?o:[o,o];return `<option value="${esc(v)}" ${String(v)===String(opts.value)?'selected':''}>${esc(tr(l))}</option>`}).join('')}</select>`:opts.type==='textarea'?`<textarea id="f-${name}" name="${name}" ${opts.required?'required':''}>${esc(opts.value||'')}</textarea>`:`<input id="f-${name}" name="${name}" type="${opts.type||'text'}" value="${esc(opts.value??'')}" placeholder="${esc(opts.placeholder||'')}" ${opts.required?'required':''} ${opts.min!==undefined?'min="'+opts.min+'"':''} ${opts.max!==undefined?'max="'+opts.max+'"':''} ${opts.step?'step="'+opts.step+'"':''}>`}${opts.help?`<small>${esc(opts.help)}</small>`:''}</div>`;
 const form = (action, body, label = 'Confirm', data = '') => `<form data-form="${action}" ${data}>${body}<div class="error" role="alert"></div><div class="modal-actions">${btn('Cancel','close') }<button class="btn primary" type="submit">${esc(tr(label))}</button></div></form>`;
-const heading = (title, desc, actions = '') => `<div class="page-title between"><div><h1>${esc(tr(title))}</h1><p>${esc(desc)}</p></div><div class="row">${actions}</div></div>`;
-const metric = (title, val, sub, icon) => `<div class="panel"><div class="between"><small>${esc(tr(title))}</small><span class="metric-icon">${ico(icon)}</span></div><div class="metric">${val}</div><small>${esc(sub)}</small></div>`;
-const section = (title, desc, body, action = '') => `<section class="panel"><div class="section-head between"><div><h2>${esc(tr(title))}</h2>${desc?`<p>${esc(desc)}</p>`:''}</div>${action}</div>${body}</section>`;
+const heading = (title, desc, actions = '') => `<div class="page-title between"><div class="page-intro"><h1>${esc(tr(title))}</h1><p>${esc(tr(desc))}</p></div>${actions?`<div class="page-actions row">${actions}</div>`:''}</div>`;
+const metric = (title, val, sub, icon) => `<div class="panel metric-card"><div class="metric-heading"><span class="metric-icon">${ico(icon)}</span><small>${esc(tr(title))}</small></div><div class="metric">${val}</div><small class="metric-caption">${esc(tr(sub))}</small></div>`;
+const section = (title, desc, body, action = '') => `<section class="panel section-panel"><div class="section-head between"><div><h2>${esc(tr(title))}</h2>${desc?`<p>${esc(tr(desc))}</p>`:''}</div>${action?`<div class="section-actions row">${action}</div>`:''}</div>${body}</section>`;
 const projectOptions = () => s.projects.map(p => [p.id, p.name]);
 const offerOptions = () => s.offers.filter(o => o.available).map(o => [o.id, `${o.model} · ${money(o.price)}/h`]);
 
@@ -357,11 +439,11 @@ function notify(message) {
 
 function show(title, body, wide = false) {
   modal.className = wide ? 'wide' : '';
-  modal.innerHTML = `<div class="modal-head"><h2 id="modal-title">${esc(tr(title))}</h2>${btn('Close','close','icon','close')}</div><div class="modal-body">${body}</div>`;
+  modal.innerHTML = `<div class="modal-head"><h2 id="modal-title">${esc(tr(title))}</h2>${btn('','close','icon','close')}</div><div class="modal-body">${body}</div>`;
   localize(modal);
   if (!modal.open) modal.showModal();
   modal.scrollTop = 0;
-  modal.querySelector('input,select,textarea,button')?.focus();
+  (modal.querySelector('form input:not([type=checkbox]),form select,form textarea') || modal.querySelector('.modal-head button'))?.focus();
 }
 
 function confirm(title, desc, action, data = '') {
@@ -401,20 +483,93 @@ const navGroups = [
 const navName = route => navGroups.flatMap(g => g[1]).find(n => n[0] === route)?.[1] || 'Project Studio';
 
 function shell(route, body) {
-  const group = route.startsWith('project/') ? 'projects' : route;
-  return `<div class="shell"><aside class="sidebar ${menu?'open':''}"><a href="#home">${brand}</a><div class="orgbox"><span class="avatar">${esc(s.org.slice(0,2).toUpperCase())}</span><div><strong>${esc(s.org)}</strong><small>${dual('Demo organization','سازمان نمایشی')}</small></div></div>${navGroups.map(([label,nav])=>`<div class="side-label">${esc(tr(label))}</div>${nav.map(([r,n,i])=>`<a class="nav-link ${group===r?'active':''}" ${group===r?'aria-current="page"':''} href="#${r}">${ico(i)}${esc(tr(n))}</a>`).join('')}`).join('')}<div class="side-foot"><div class="rule" style="background:#2b3850"></div><a class="nav-link" href="#home">${ico('globe')}${esc(tr('Public website'))}</a><small class="mini">Tavanex · MVP 0.4 demo</small></div></aside><div class="mainwrap"><header class="topbar"><div class="row">${btn('','menu','menu-toggle icon','menu')}<span class="crumb">Tavanex /</span><strong>${esc(tr(navName(group)))}</strong></div><div class="row">${btn(s.lang==='en'?'فارسی':'English','language','text','globe')}${btn('','theme','icon',s.theme==='light'?'moon':'sun')}${link('','notifications','icon','bell')}<span class="avatar" title="Demo researcher">DR</span></div></header><div class="demo-strip"><span><strong>${esc(tr('Demo mode'))}</strong> · ${dual('Illustrative compute, balances and agent actions. Your changes stay in this browser.','پردازش، موجودی و عملکرد عامل‌ها نمایشی است. تغییرات در مرورگر شما ذخیره می‌شود.')}</span><button data-action="reset">${esc(tr('Reset demo'))}</button></div><main class="content" id="main">${body}</main></div></div>`;
+  const project = route.startsWith('project/') ? s.projects.find(p => p.id === route.slice(8)) : null;
+  const group = project ? 'projects' : route;
+  const pending = s.approvals.filter(a => a.status === 'Pending').length;
+  const navigation = navGroups.map(([label, nav]) => `
+    <div class="side-label">${esc(tr(label))}</div>
+    ${nav.map(([r,n,i]) => `<a class="nav-link ${group===r?'active':''}" ${group===r?'aria-current="page"':''} href="#${r}">
+      ${ico(i)}<span>${esc(tr(n))}</span>${r==='agents'&&pending?`<span class="nav-count" aria-label="${pending} pending approvals">${num(pending)}</span>`:''}</a>`).join('')}`).join('');
+  const breadcrumb = project ? `<a href="#projects" class="crumb">${tr('Projects')}</a><span class="crumb-divider">/</span><strong class="project-crumb" title="${esc(project.name)}">${esc(project.name)}</strong>` : `<span class="crumb">${tr('Workspace')}</span><span class="crumb-divider">/</span><strong>${esc(tr(navName(group)))}</strong>`;
+  return `<div class="shell ${menu?'menu-open':''}">
+    ${menu?`<button class="nav-backdrop" type="button" data-action="menu" aria-label="${tr('Close navigation')}"></button>`:''}
+    <aside class="sidebar ${menu?'open':''}" id="app-navigation" aria-label="${tr('Main navigation')}">
+      <div class="sidebar-brand"><a href="#home" aria-label="Tavanex home">${brand}</a>${btn('','menu','sidebar-close icon','close')}</div>
+      <a class="orgbox" href="#organization"><span class="avatar">${esc(s.org.slice(0,2).toUpperCase())}</span><div><strong>${esc(s.org)}</strong><small>${dual('Demo organization','سازمان نمایشی')}</small></div>${ico('settings')}</a>
+      <nav class="side-navigation">${navigation}</nav>
+      <div class="side-foot"><div class="sidebar-status"><i class="status-dot"></i><div><strong>${tr('Demo workspace')}</strong><small>${tr('Local browser session')}</small></div></div><a class="nav-link" href="#home">${ico('globe')}<span>${esc(tr('Public website'))}</span></a></div>
+    </aside>
+    <div class="mainwrap">
+      <header class="topbar"><div class="topbar-location row">${btn('','menu','menu-toggle icon','menu',`aria-controls="app-navigation" aria-expanded="${menu}"`)}<div class="breadcrumbs">${breadcrumb}</div></div>
+        <div class="topbar-tools row">${btn(s.lang==='en'?'فارسی':'English','language','text','globe')}${btn('','theme','icon',s.theme==='light'?'moon':'sun')}${link('','notifications','icon','bell')}<a href="#settings" class="avatar account-avatar" aria-label="${tr('Account settings')}">DR</a></div></header>
+      <div class="demo-strip"><span class="demo-marker"><i class="status-dot"></i><strong>${tr('Demo mode')}</strong></span><span class="demo-copy">${dual('Compute, balances and agent actions are simulated locally.','پردازش، موجودی و عملکرد عامل‌ها به‌صورت محلی شبیه‌سازی می‌شوند.')}</span><button data-action="reset">${tr('Reset demo')}</button></div>
+      <main class="content" id="main" tabindex="-1">${body}</main>
+    </div></div>`;
 }
 
 function art() {
-  return `<div class="console-art" aria-label="Illustrative project interface"><div class="art-head"><div class="art-dots"><i></i><i></i><i></i></div><span>Project Studio</span><span style="color:#66ebd7">DEMO</span></div><div class="art-body"><div class="art-project"><span class="avatar">${ico('folder')}</span><div><h3>Atlas / Image classifier</h3><small>Persistent workspace · PyTorch environment</small></div></div><div class="art-flow"></div><div class="art-grid"><div class="art-card"><div class="row"><strong>Compute attached</strong><span class="pill">Active</span></div><div class="metric">A100 <small>80 GB</small></div><small>Guaranteed rental</small></div><div class="art-card"><strong>Training progress</strong><div class="metric">68%</div><div class="progress"><i style="width:68%"></i></div><small>Illustrative experiment</small></div></div><div class="art-code">[agent] Scope validated: atlas / execute<br>[gpu] Environment ready · CUDA<br><span style="color:#e1f4ef">[job] Epoch 7/10 · checkpoint saved</span><br>[budget] Within authorized limit</div><div class="art-caption">Illustrative experience · files and checkpoints remain after release</div></div></div>`;
+  return `<div class="hero-visual">
+    <div class="console-art" aria-label="Illustrative project interface">
+      <div class="art-head"><div class="art-dots"><i></i><i></i><i></i></div><span>${tr('Project Studio')}</span><span class="art-demo-tag">${tr('Illustrative')}</span></div>
+      <div class="art-workspace"><div class="art-rail">${['home','folder','gpu','activity','agent'].map(i=>`<span class="${i==='folder'?'rail-active':''}">${ico(i)}</span>`).join('')}</div>
+        <div class="art-body">
+          <div class="art-project"><span class="project-symbol">${ico('folder')}</span><div><h3>Atlas / Image classifier</h3><small>${dual('PyTorch · Persistent workspace','پایتورچ · فضای کاری ماندگار')}</small></div><span class="art-project-status"><i class="status-dot"></i>${tr('Active')}</span></div>
+          <div class="art-grid"><div class="art-card"><small>${dual('Attached compute','پردازش متصل')}</small><div class="art-gpu"><span class="art-gpu-icon">${ico('gpu')}</span><div><strong>A100 SXM</strong><small>80 GB VRAM</small></div></div><div class="art-card-line"><span>${tr('Guaranteed')}</span><b>92,000 <small>toman/h</small></b></div></div>
+            <div class="art-card"><small>${dual('Experiment progress','پیشرفت آزمایش')}</small><div class="art-progress"><strong>68<span>%</span></strong><div class="art-spark" aria-hidden="true">${[26,40,34,59,53,72,63,82,76,91].map(v=>`<i style="height:${v}%"></i>`).join('')}</div></div><div class="progress"><i style="width:68%"></i></div><small>Epoch 7 / 10</small></div></div>
+          <div class="art-code"><div class="art-log-heading">${ico('terminal')} <span>${dual('Execution log','گزارش اجرا')}</span><span class="art-log-live">${dual('Example run','اجرای نمونه')}</span></div><div><span>[agent]</span> Scope validated: atlas / execute</div><div><span>[gpu]</span> Environment ready · CUDA</div><div><span>[job]</span> Epoch 7/10 · checkpoint saved</div><div><span>[budget]</span> Within authorized limit</div></div>
+          <div class="art-footer"><div class="row">${ico('shield')}<span>${dual('Project persists after release','پروژه پس از آزادسازی حفظ می‌شود')}</span></div>${link('Open sample project','project/'+s.projects[0].id,'art-link')}</div>
+        </div>
+      </div>
+    </div>
+    <div class="hero-visual-caption"><i class="status-dot"></i>${dual('Interactive product preview · no live GPU access','پیش‌نمایش تعاملی محصول · بدون دسترسی واقعی GPU')}</div>
+  </div>`;
 }
 
 function landing() {
-  return `<div class="landing"><header class="landnav"><a href="#home">${brand}</a><nav><a href="#market">${tr('Marketplace')}</a><a href="#provider">${tr('Provider')}</a><a href="#agents">${tr('Agent Hub')}</a><a href="#docs">${tr('Developer guides')}</a></nav><div class="row">${btn(s.lang==='en'?'فارسی':'English','language','ghost')}${link('Start demo','dashboard','bright')}</div></header><main id="main"><section class="hero"><div><div class="eyebrow">${dual('Managed compute marketplace','بازار مدیریت‌شده پردازش')}</div><h1>${dual('Compute when you need it.','وقتی نیاز دارید، پردازش کنید.')}<span>${dual("Earn when you don't.",'وقتی ندارید، درآمد کسب کنید.')}</span></h1><p>${dual('Find the right GPU, attach it to your project, and get back to the work that matters. Share unused infrastructure on your terms.','پردازنده گرافیکی مناسب خود را پیدا کنید، آن را به پروژه متصل کنید و به پژوهش خود بپردازید. ظرفیت آزاد خود را با شرایط دلخواه به اشتراک بگذارید.')}</p><div class="row">${link('Start demo','dashboard','bright','grid')}${link('Explore GPUs','market','ghost','gpu')}</div><p class="fine">${dual('Interactive public MVP · No signup, payment or private infrastructure access','نسخه نمایشی تعاملی · بدون ثبت‌نام، پرداخت یا دسترسی به منابع خصوصی')}</p></div>${art()}</section><section class="land-section"><div class="between"><div><div class="eyebrow">${dual('Discover capacity','کشف ظرفیت')}</div><h2>${dual('The right compute for your next idea.','پردازش مناسب برای ایده بعدی شما.')}</h2></div>${link('Explore GPUs','market','primary')}</div><p class="intro">${dual('Compare memory, rental terms, hourly prices and provider reliability. Choose directly or get a workload-based shortlist.','حافظه، شرایط اجاره، قیمت ساعتی و اعتبار ارائه‌دهنده را مقایسه کنید.')}</p><div class="land-offers">${s.offers.slice(0,3).map(o=>offerCard(o,true)).join('')}</div><p class="small" style="margin-top:13px">Illustrative inventory and prices, shown in toman/hour.</p></section><div class="land-muted"><section class="land-section land-feature"><div><div class="eyebrow">Projects, made portable</div><h2>One workspace. Compute when needed.</h2><p class="intro">Keep code, environments, datasets and results together. Change hardware as your experiment grows.</p>${link('Open project','project/'+s.projects[0].id,'primary','folder')}</div><div class="panel stack"><div class="step"><span class="metric-icon">${ico('folder')}</span><div><h3>Create your workspace</h3><p>Import a repository or upload a file. Choose a reproducible environment.</p></div></div><div class="step"><span class="metric-icon">${ico('gpu')}</span><div><h3>Attach a resource</h3><p>See rental terms and spending estimates before you reserve.</p></div></div><div class="step"><span class="metric-icon">${ico('activity')}</span><div><h3>Run, monitor and retrieve</h3><p>Track workloads, save results and release compute without losing your project.</p></div></div></div></section></div><section class="land-section land-feature"><div><div class="eyebrow">For infrastructure owners</div><h2>Capacity on your terms.</h2><p class="intro">Publish idle hardware, define scheduling and price, reserve time for internal work, and track utilization and earnings.</p>${link('Provider Console','provider','primary','gpu')}</div><div class="panel stack"><div class="between"><div><h3>Provider control</h3><p>Illustrative sharing schedule</p></div><span class="pill">Demo</span></div><div class="chart">${[35,64,76,45,91,52,30,82,63,90,35,48].map((h,i)=>`<i class="bar ${i%3===0?'alt':''}" style="height:${h}%"></i>`).join('')}</div><div class="chart-labels"><span>Internal use</span><span>Available for rental</span></div><div class="rule"></div><div class="between"><span>Guaranteed bookings</span><strong>Protected window</strong></div><div class="between"><span>Hardware safety</span><strong>Provider policy</strong></div></div></section><div class="land-muted"><section class="land-section land-feature"><div><div class="eyebrow">Agent-native computing</div><h2>Let your agent handle the infrastructure.</h2><p class="intro">Grant project-specific authority, decide what can be spent, approve requests and revoke access at any time. Explore MCP, CLI and API workflows.</p>${link('Agent Hub','agents','primary','agent')}${link('Developer guides','docs','text','book')}</div><div class="panel stack"><div class="between"><h3>Agent authorization</h3><span class="pill">Scoped</span></div><div class="list-item"><span>Read workspace</span>${ico('check')}</div><div class="list-item"><span>Allocate compute</span><span class="pill warn">Approval required</span></div><div class="list-item"><span>Spending limit</span><strong>120,000 toman</strong></div><div class="note">Every action is recorded in an activity history. Demo credentials never grant access to private infrastructure.</div></div></section></div><section class="land-section"><div class="eyebrow">Trust by design</div><h2>Clear commitments from discovery to release.</h2><div class="grid g3"><div class="panel"><span class="metric-icon">${ico('shield')}</span><h3 style="margin-top:12px">Scoped access</h3><p>Role, workspace, duration and spending boundaries. Private execution requires a reviewed deployment.</p></div><div class="panel"><span class="metric-icon">${ico('wallet')}</span><h3 style="margin-top:12px">Transparent estimates</h3><p>See planned costs and demo usage receipts in toman. No real payment in the MVP.</p></div><div class="panel"><span class="metric-icon">${ico('folder')}</span><h3 style="margin-top:12px">Persistent work</h3><p>Separate the lifecycle of the project, rental and experiment. Recover from saved checkpoints.</p></div></div></section><section class="land-cta"><h2>Ready to explore Tavanex?</h2><p>Experience the researcher, provider and agent journeys in your own browser.</p>${link('Start demo','dashboard','bright')}</section></main><footer class="land-footer">${brand}<span>Sharif University of Technology · SRE MVP</span><div class="row"><a href="#docs">Developer guides</a><a href="#support">Support</a></div></footer></div>`;
+  const sample = s.projects[0];
+  const headline = dual('Compute when you need it.', 'وقتی نیاز دارید، پردازش کنید.');
+  const subline = dual("Earn when you don't.", 'وقتی ندارید، درآمد کسب کنید.');
+  const offers = s.offers.filter(o => o.available).sort((a, b) => a.price - b.price);
+  return `<div class="landing">
+    <header class="landnav"><div class="landnav-inner"><a href="#home" aria-label="Tavanex home">${brand}</a>
+      <nav aria-label="${tr('Product navigation')}"><a href="#market">${tr('Marketplace')}</a><a href="#provider">${tr('For providers')}</a><a href="#agents">${tr('Agent Hub')}</a><a href="#docs">${tr('Developer guides')}</a></nav>
+      <div class="row">${btn(s.lang==='en'?'فارسی':'English','language','ghost','globe')}${link('Start demo','dashboard','bright')}</div></div></header>
+    <main id="main" tabindex="-1">
+      <section class="hero"><div class="hero-inner"><div class="hero-copy">
+        <div class="eyebrow"><span class="eyebrow-line"></span>${dual('Managed GPU marketplace','بازار مدیریت‌شده GPU')}</div>
+        <h1>${headline}<span>${subline}</span></h1>
+        <p>${dual('Discover GPU capacity, run work in a persistent project, and release compute when you’re done. Share available infrastructure on your own terms.','ظرفیت GPU را پیدا کنید، در پروژه‌ای ماندگار کار کنید و پس از اتمام کار پردازش را آزاد کنید. زیرساخت آزاد خود را با شرایط دلخواه به اشتراک بگذارید.')}</p>
+        <div class="row hero-actions">${link('Start demo','dashboard','bright')}${link('Explore GPUs','market','ghost','gpu')}</div>
+        <p class="hero-assurance">${ico('shield')}${dual('Free interactive demo. No sign-in or payment required.','نمایش تعاملی رایگان، بدون نیاز به ورود یا پرداخت.')}</p>
+      </div>${art()}</div>
+      <div class="hero-bottom"><div>${ico('folder')}<span>${dual('Persistent project workspaces','فضاهای کاری ماندگار')}</span></div><div>${ico('gpu')}<span>${dual('Flexible GPU rental terms','شرایط اجاره انعطاف‌پذیر')}</span></div><div>${ico('agent')}<span>${dual('Scoped AI agent access','دسترسی محدود عامل هوشمند')}</span></div></div></section>
+      <section class="land-section persona-section"><div class="land-section-heading"><div><div class="eyebrow">${dual('Get started','شروع کنید')}</div><h2>${dual('One platform, three ways to work.','یک پلتفرم، سه روش کار.')}</h2></div><p>${dual('Choose a workflow and explore the same marketplace from different perspectives.','یک گردش کار را انتخاب کنید و بازار را از دیدگاه‌های مختلف تجربه کنید.')}</p></div>
+        <div class="persona-grid">
+          <article class="persona-card"><span class="persona-icon">${ico('folder')}</span><h3>${dual('For researchers','برای پژوهشگران')}</h3><p>${dual('Compare GPUs, create a project, run experiments and keep your results.','GPUها را مقایسه کنید، پروژه بسازید و نتایج را حفظ کنید.')}</p>${link('Open sample project','project/'+sample.id,'persona-link','folder')}</article>
+          <article class="persona-card"><span class="persona-icon">${ico('gpu')}</span><h3>${dual('For infrastructure providers','برای ارائه‌دهندگان زیرساخت')}</h3><p>${dual('Publish available hardware with your own rates, schedules and sharing rules.','سخت‌افزار آزاد را با قیمت، زمان‌بندی و شرایط خود منتشر کنید.')}</p>${link('Provider Console','provider','persona-link','gpu')}</article>
+          <article class="persona-card"><span class="persona-icon">${ico('agent')}</span><h3>${dual('For AI agents','برای عامل‌های هوشمند')}</h3><p>${dual('Delegate project operations within permissions, approval rules and spending limits.','عملیات پروژه را با مجوزها و سقف هزینه مشخص واگذار کنید.')}</p>${link('Agent Hub','agents','persona-link','agent')}</article>
+        </div>
+      </section>
+      <div class="land-muted"><section class="land-section market-preview"><div class="land-section-heading"><div><div class="eyebrow">${dual('Discover capacity','کشف ظرفیت')}</div><h2>${dual('Find the right GPU for your workload.','GPU مناسب برای کار خود را پیدا کنید.')}</h2></div>${link('Explore GPUs','market','primary','gpu')}</div><p class="intro">${dual('Compare memory, hourly price and rental terms. Filter by the needs of your next experiment.','حافظه، قیمت ساعتی و شرایط اجاره را مقایسه کنید.')}</p>
+      <div class="land-offers">${offers.slice(0,3).map(o=>offerCard(o,true)).join('')}</div><small class="land-disclosure">${dual('Sample marketplace inventory and prices in toman/hour.','موجودی و قیمت نمونه بازار به تومان در ساعت.')}</small></section></div>
+      <section class="land-section land-feature workspace-feature"><div><div class="eyebrow">${dual('Projects, made portable','پروژه‌های قابل انتقال')}</div><h2>${dual('Your project stays. Compute comes and goes.','پروژه شما ماندگار است. پردازش می‌آید و می‌رود.')}</h2><p class="intro">${dual('Keep code, data, environments and checkpoints together while changing hardware as your needs evolve.','کد، داده، محیط اجرا و نقاط بازیابی را حفظ کنید و سخت‌افزار را مطابق نیاز تغییر دهید.')}</p>${link('Open sample project','project/'+sample.id,'primary','folder')}</div>
+      <div class="life-visual panel"><div class="life-workspace"><span class="project-symbol">${ico('folder')}</span><div><strong>Atlas workspace</strong><small>train.py · config.yaml · checkpoints</small></div><span class="pill neutral">${tr('Persistent')}</span></div><div class="life-connection"></div><div class="life-resources"><div><span class="resource-device">${ico('gpu')}</span><strong>RTX 4090</strong><small>Development</small></div><span class="life-swap" aria-hidden="true">${ico('activity')}</span><div><span class="resource-device">${ico('gpu')}</span><strong>A100 SXM</strong><small>Training</small></div></div><div class="life-caption">${ico('check')}${dual('Switch rented hardware while preserving project assets.','سخت‌افزار اجاره‌ای را تغییر دهید و فایل‌های پروژه را حفظ کنید.')}</div></div></section>
+      <div class="land-muted"><section class="land-section land-feature provider-feature"><div class="provider-visual"><img src="assets/gpu-infrastructure.webp" alt="Illustrative GPU server racks in a data center" loading="lazy" width="960" height="640"><div class="hardware-overlay"><div class="row"><span class="hardware-icon">${ico('gpu')}</span><div><strong>${dual('Capacity sharing','اشتراک ظرفیت')}</strong><small>${dual('Illustrative provider schedule','زمان‌بندی نمایشی ارائه‌دهنده')}</small></div></div><div class="availability-track"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="chart-labels"><span>${dual('Internal use','استفاده داخلی')}</span><span>${dual('Rental availability','آماده اجاره')}</span></div></div></div><div><div class="eyebrow">${dual('For infrastructure owners','برای صاحبان زیرساخت')}</div><h2>${dual('Unlock capacity. Keep control.','ظرفیت را آزاد کنید و کنترل را حفظ کنید.')}</h2><p class="intro">${dual('Set availability and rates, retain time for internal use, honor existing bookings and track utilization and earnings.','زمان دسترسی و قیمت را تعیین کنید، زمان استفاده داخلی را حفظ کنید و درآمد را پیگیری کنید.')}</p>${link('Provider Console','provider','primary','gpu')}</div></section></div>
+      <section class="land-section land-feature agent-feature"><div><div class="eyebrow">${dual('Agent-native computing','پردازش عامل‌محور')}</div><h2>${dual('Let agents manage compute with your permission.','مدیریت پردازش را با مجوز خود به عامل‌ها بسپارید.')}</h2><p class="intro">${dual('Grant project-specific authority, define spending limits and review approvals. Revoke access whenever you need.','مجوزهای محدود به پروژه و سقف هزینه تعیین کنید و در هر زمان دسترسی را لغو کنید.')}</p><div class="row">${link('Agent Hub','agents','primary','agent')}${link('Developer guides','docs','text','book')}</div></div><div class="panel agent-preview"><div class="between"><div class="row"><span class="persona-icon">${ico('agent')}</span><div><h3>${dual('Research assistant','دستیار پژوهشی')}</h3><small>Atlas workspace</small></div></div><span class="pill neutral">${tr('Illustrative')}</span></div><div class="rule"></div><div class="grant-preview"><div>${ico('check')}<strong>${dual('Read workspace','خواندن فضای کاری')}</strong><span class="pill">${tr('Allowed')}</span></div><div>${ico('shield')}<strong>${dual('Allocate compute','تخصیص پردازش')}</strong><span class="pill warn">${tr('Approval required')}</span></div><div>${ico('wallet')}<strong>${tr('Spending limit')}</strong><b>120,000 <small>toman</small></b></div></div><div class="note">${ico('shield')} ${dual('Every authorized action is recorded.','هر عملیات مجاز ثبت می‌شود.')}</div></div></section>
+      <section class="land-cta"><div><h2>${dual('See your next project take shape.','پروژه بعدی خود را تجربه کنید.')}</h2><p>${dual('Explore the complete browser-local product demo.','نسخه نمایشی کامل محصول را در مرورگر تجربه کنید.')}</p></div>${link('Start demo','dashboard','bright')}</section>
+    </main><footer class="land-footer">${brand}<span>Tavanex · Sharif University of Technology · SRE MVP</span><div class="row"><a href="#docs">${tr('Developer guides')}</a><a href="#support">${tr('Support')}</a></div></footer></div>`;
 }
 
-function listProjects() {
-  return s.projects.map(p => `<article class="panel project-card"><div class="between"><span class="project-symbol">${ico('folder')}</span>${pill(store.active(p.id)?.status||'Workspace ready')}</div><div><h3>${esc(p.name)}</h3><p>${esc(p.description||'Persistent computational workspace')}</p></div><small>${esc(p.environment)} · ${p.files.length} files · ${p.jobs.length} experiments</small><div class="card-footer"><small>Created ${date(p.created)}</small>${link('Open project','project/'+p.id,'primary')}</div></article>`).join('');
+function listProjects(limit = null) {
+  return s.projects.slice(0, limit ?? s.projects.length).map(p => {
+    const rental = store.active(p.id),
+      latest = p.jobs[0];
+    return `<article class="panel project-card"><div class="project-card-head"><span class="project-symbol">${ico('folder')}</span>${pill(rental?.status||'Workspace ready')}</div>
+      <div class="project-card-title"><a href="#project/${p.id}"><h3>${esc(p.name)}</h3></a><p>${esc(p.description||'Persistent computational workspace')}</p></div>
+      <div class="project-facts"><span title="${esc(p.environment)}">${ico('terminal')}${esc(p.environment)}</span><span>${ico('file')}${num(p.files.length)} ${tr('files')}</span><span>${ico('activity')}${num(p.jobs.length)} ${tr('experiments')}</span></div>
+      ${latest?`<div class="project-latest"><small>${tr('Latest experiment')}</small><strong>${esc(latest.name)}</strong>${pill(latest.status)}</div>`:''}
+      <div class="card-footer"><small>${rental?esc(rental.model):tr('No compute attached')}</small>${link('Open project','project/'+p.id,'primary')}</div></article>`;
+  }).join('');
 }
 
 function activity(limit = 6, type = '') {
@@ -424,22 +579,75 @@ function activity(limit = 6, type = '') {
 
 function dashboard() {
   const active = s.rentals.filter(r => ['Active', 'Scheduled', 'Provisioning'].includes(r.status));
-  return heading('Overview', dual('Your projects, compute and experiments in one place.', 'پروژه‌ها، پردازش و آزمایش‌ها در یک مکان.'), btn('New project', 'newProject', 'primary', 'plus') + link('Explore GPUs', 'market', '', 'gpu')) + `<div class="grid g4">${metric('Projects',num(s.projects.length),'Persistent workspaces','folder')}${metric('Active compute',num(active.length),'Reservations in this browser','gpu')}${metric('Available budget',num(store.remaining())+' <small>toman</small>','Illustrative organization funds','wallet')}${metric('Experiments',num(s.projects.flatMap(p=>p.jobs).length),'Submitted demonstration jobs','activity')}</div><div style="height:24px"></div><div class="section-head between"><h2>${tr('Projects')}</h2>${link('View all','projects','text')}</div><div class="grid g3">${listProjects()}<article class="panel project-card" style="border-style:dashed;justify-content:center;align-items:center;text-align:center"><span class="project-symbol">${ico('plus')}</span><h3>${tr('New project')}</h3><p>Start from a persistent, empty workspace.</p>${btn('Create project','newProject','primary')}</article></div><div style="height:23px"></div><div class="widecols">${section('Compute reservations','Active and upcoming demo rentals.',active.length?rentalsTable(active):empty('No active compute','Attach a GPU to your project to begin an experiment.',link('Explore GPUs','market','primary','gpu')))}${section('Recent activity','All actions are recorded locally.',activity())}</div>`;
+  const jobs = s.projects.flatMap(p => p.jobs.map(j => ({
+    ...j,
+    pid: p.id
+  })));
+  const first = s.projects.find(p => store.active(p.id)) || s.projects[0];
+  const rental = store.active(first.id),
+    hasResult = first.files.some(f => f.type === 'Artifact');
+  const stage = rental?.status === 'Active' ? (hasResult ? 'results' : 'run') : rental ? 'provision' : hasResult ? 'results' : 'attach';
+  const next = {
+    attach: [dual('Find compute for your project', 'پردازش مناسب پروژه را پیدا کنید'), dual('Your sample workspace is ready. Choose a GPU to start a rental.', 'فضای کاری نمونه آماده است. برای شروع اجاره GPU انتخاب کنید.'), btn('Browse GPU offers', 'browseForProject', 'primary', 'gpu', `data-pid="${first.id}"`)],
+    provision: [dual('Your reservation is in progress', 'رزرو شما در حال انجام است'), dual('Open your project to follow resource availability.', 'پروژه را برای پیگیری دسترسی منبع باز کنید.'), btn('View compute', 'openStudio', 'primary', 'gpu', `data-pid="${first.id}" data-tab="Compute"`)],
+    run: [dual('Ready to run an experiment', 'آماده اجرای آزمایش'), dual('Your compute is attached. Submit a demo workload and inspect its logs.', 'پردازش متصل است. یک کار نمایشی ثبت و گزارش‌ها را بررسی کنید.'), btn('Run experiment', 'run', 'primary', 'terminal', `data-pid="${first.id}"`)],
+    results: [dual('Review your experiment results', 'نتایج آزمایش را مشاهده کنید'), dual('Download an output or release compute when finished.', 'خروجی را دانلود یا پردازش را آزاد کنید.'), btn('View artifacts', 'openStudio', 'primary', 'download', `data-pid="${first.id}" data-tab="Artifacts"`)]
+  } [stage];
+  const remaining = store.remaining(),
+    held = store.held(),
+    spent = store.spent(),
+    budgetPercent = s.budget ? Math.min(100, (held + spent) / s.budget * 100) : 0;
+  return `<div class="dashboard-heading">${heading('Overview',dual('Manage your projects, resources and activity.','پروژه‌ها، منابع و فعالیت‌ها را مدیریت کنید.'),btn('New project','newProject','primary','plus')+link('Explore GPUs','market','','gpu'))}</div>
+    <div class="grid g4 metric-grid">${metric('Projects',num(s.projects.length),dual('Persistent workspaces','فضاهای کاری ماندگار'),'folder')}${metric('Active compute',num(active.length),dual('Active and upcoming rentals','اجاره‌های فعال و آینده'),'gpu')}${metric('Available budget',num(remaining)+' <small>'+tr('Toman')+'</small>',dual('Demo budget available','بودجه نمایشی در دسترس'),'wallet')}${metric('Experiments',num(jobs.length),dual('Submitted demo jobs','کارهای نمایشی ثبت‌شده'),'activity')}</div>
+    <section class="dashboard-start"><div class="start-main"><div class="eyebrow">${dual('Continue your workspace','ادامه فضای کاری')}</div><h2>${next[0]}</h2><p>${next[1]}</p><div class="row">${next[2]}${link('Open project','project/'+first.id,'text','folder')}</div></div><div class="start-steps"><div class="start-step ${first.files.length?'done':''}"><span>${ico(first.files.length?'check':'folder')}</span><div><strong>${tr('Create workspace')}</strong><small>${num(first.files.length)} ${tr('files')}</small></div></div><div class="start-step ${rental?'done':'current'}"><span>${ico(rental?'check':'gpu')}</span><div><strong>${tr('Attach compute')}</strong><small>${rental?esc(rental.model):tr('Choose a GPU')}</small></div></div><div class="start-step ${hasResult?'done':rental?'current':''}"><span>${ico(hasResult?'check':'activity')}</span><div><strong>${tr('Run experiment')}</strong><small>${hasResult?tr('Results ready'):tr('Save your outputs')}</small></div></div></div></section>
+    <div class="section-head between dashboard-section"><div><h2>${tr('Your projects')}</h2><p>${dual('Pick up where you left off.','از همان‌جا ادامه دهید.')}</p></div>${link('View all','projects','text')}</div>
+    <div class="grid g3 project-grid">${listProjects(3)}${s.projects.length<3?`<button class="panel project-add" data-action="newProject"><span class="project-symbol">${ico('plus')}</span><strong>${tr('New project')}</strong><small>${dual('Create a workspace','ایجاد فضای کاری')}</small></button>`:''}</div>
+    <div class="dashboard-bottom widecols">${section('Compute reservations',dual('Current and upcoming rentals.','اجاره‌های جاری و آینده.'),active.length?rentalsTable(active):`<div class="inline-empty"><span class="metric-icon">${ico('gpu')}</span><div><h3>${tr('No active compute')}</h3><p>${dual('Choose a GPU when you need it.','در صورت نیاز GPU انتخاب کنید.')}</p></div>${link('Explore GPUs','market','text')}</div>`,link('Marketplace','market','text'))}
+      ${section('Budget overview',dual('Simulated usage for this workspace.','مصرف شبیه‌سازی‌شده فضای کاری.'),`<div class="budget-meter"><strong>${money(remaining)}</strong><small>${tr('remaining')}</small><div class="budget-track"><i style="width:${s.budget?Math.min(100,spent/s.budget*100):0}%"></i><b style="width:${s.budget?Math.min(100,held/s.budget*100):0}%"></b></div><div class="budget-legend"><span><i></i>${tr('Used')} ${money(spent)}</span><span><i></i>${tr('Reserved')} ${money(held)}</span></div><p class="small">${num(budgetPercent)}% ${dual('committed or used','تعهد یا مصرف شده')}</p></div>`,link('Billing','billing','text'))}</div>
+    <div class="dashboard-bottom">${section('Recent activity',dual('Latest workspace events.','آخرین رویدادهای فضای کاری.'),activity(4),link('Notifications','notifications','text'))}</div>`;
 }
 
 function projects() {
-  return heading('Projects', dual('Keep files, environments and results across rentals.', 'فایل‌ها، محیط‌ها و نتایج را در اجاره‌های مختلف حفظ کنید.'), btn('New project', 'newProject', 'primary', 'plus')) + `<div class="grid g3">${listProjects()}</div>`;
+  return heading('Projects', dual('Keep files, environments and results across rentals.', 'فایل‌ها، محیط‌ها و نتایج را در اجاره‌های مختلف حفظ کنید.'), btn('New project', 'newProject', 'primary', 'plus')) + `<div class="section-head between"><h2>${num(s.projects.length)} ${tr('projects')}</h2><small>${tr('Persistent workspaces')}</small></div><div class="grid g3 project-grid">${listProjects()}<button class="panel project-add" data-action="newProject"><span class="project-symbol">${ico('plus')}</span><strong>${tr('New project')}</strong><small>${dual('Create a workspace','ایجاد فضای کاری')}</small></button></div>`;
+}
+
+function offerAvailability(o) {
+  if (!o.available) return 'Unavailable';
+  const start = now(),
+    end = start + 60000;
+  const internal = o.blockStart && start < o.blockEnd && o.blockStart < end;
+  return internal || store.overlaps(o.id, start, end) ? 'Reserved now' : 'Available';
 }
 
 function offerCard(o, publicPage = false) {
-  const free = o.available && !store.overlaps(o.id, now(), now() + 60000);
-  return `<article class="panel offer"><div class="offer-top"><div class="gpu-icon">${ico('gpu')}</div><div style="min-width:0"><h3>${esc(o.model)}</h3><small>${esc(o.provider)} · ${esc(o.region)}</small><div style="margin-top:5px">${pill(free?'Available':'Unavailable')}</div></div></div><div class="offer-specs"><div class="spec">GPU memory<strong>${o.vram} GB</strong></div><div class="spec">CPU / RAM<strong>${o.cpu} vCPU / ${o.ram} GB</strong></div><div class="spec">Rental type<strong>${esc(tr(o.mode))}</strong></div><div class="spec">Reliability (demo)<strong>${o.reliability?o.reliability+'%':'New offer'}</strong></div></div><div class="offer-bottom"><div class="between"><div class="price">${num(o.price)} <small>toman/h</small></div>${publicPage?link('Details','market','primary'):btn('Offer details','details','','',`data-id="${o.id}"`)}</div>${!publicPage?`<div class="between" style="margin-top:12px"><label class="choice mini"><input type="checkbox" data-compare="${o.id}" ${compare.has(o.id)?'checked':''}> ${tr('Compare')}</label>${btn('Book GPU','book','primary','',`data-id="${o.id}"`)}</div>`:''}</div></article>`;
+  const status = offerAvailability(o),
+    selected = compare.has(o.id);
+  const action = o.available ? btn(status === 'Reserved now' ? 'Schedule GPU' : 'Book GPU', 'book', 'primary', 'gpu', `data-id="${o.id}"`) : btn('Offer details', 'details', '', '', `data-id="${o.id}"`);
+  const memory = o.gpus > 1 ? `${o.vram} GB total` : `${o.vram} GB`;
+  return `<article class="panel offer ${selected?'offer-selected':''}">
+    <div class="offer-top"><span class="gpu-icon">${ico('gpu')}</span><div class="offer-name"><h3>${esc(o.model)}</h3><small>${esc(o.provider)} · ${esc(o.region)}</small></div>${pill(status)}</div>
+    <div class="offer-price"><div class="price">${num(o.price)} <small>${tr('toman/h')}</small></div><span class="term-badge ${o.mode==='Interruptible'?'interruptible':''}">${ico(o.mode==='Guaranteed'?'shield':'clock')}${tr(o.mode)}</span></div>
+    <div class="offer-specs"><div class="spec">${tr('GPU memory')}<strong>${memory}</strong></div><div class="spec">${tr('GPU count')}<strong>${o.gpus}</strong></div><div class="spec">${tr('CPU / RAM')}<strong>${o.cpu} vCPU / ${o.ram} GB</strong></div><div class="spec">${tr('Storage')}<strong>${o.storage} GB</strong></div></div>
+    <div class="offer-bottom"><div class="offer-reliability"><span>${ico('activity')} ${tr('Reliability (demo)')}</span><strong>${o.reliability?o.reliability+'%':tr('New offer')}</strong></div>
+    ${publicPage?btn('View offer','details','primary','gpu',`data-id="${o.id}"`): `<div class="offer-actions"><label class="choice compare-choice"><input type="checkbox" data-compare="${o.id}" ${selected?'checked':''}> ${tr('Compare')}</label><div class="row">${o.available?btn('Details','details','text','','data-id="'+o.id+'"'):''}${action}</div></div>`}</div>
+  </article>`;
 }
 
 function marketplace() {
-  let offers = s.offers.filter(o => (!filters.search || (o.model + ' ' + o.provider + ' ' + o.region).toLowerCase().includes(filters.search.toLowerCase())) && o.vram >= Number(filters.vram) && (!filters.budget || o.price <= Number(filters.budget)) && (filters.mode === 'All' || o.mode === filters.mode));
-  offers.sort((a, b) => filters.sort === 'price' ? a.price - b.price : filters.sort === 'memory' ? b.vram - a.vram : Number(b.available) - Number(a.available) || Number(b.mode === 'Guaranteed') - Number(a.mode === 'Guaranteed') || a.price - b.price);
-  return heading('Marketplace', dual('Discover and compare illustrative GPU offers, then attach compute to a project.', 'پیشنهادهای نمایشی GPU را بررسی، مقایسه و به پروژه متصل کنید.'), btn('Workload recommendation', 'recommend', 'primary', 'search')) + `<div class="panel" style="margin-bottom:20px"><form id="filters" class="filters">${field('Search GPU or provider','search',{value:filters.search,cls:'search',placeholder:'e.g. A100, Nexa'})}${field('Minimum VRAM','vram',{options:[['0','Any memory'],['24','24 GB+'],['48','48 GB+'],['80','80 GB+']],value:filters.vram})}${field('Rental terms','mode',{options:['All','Guaranteed','Interruptible'],value:filters.mode})}${field('Sort by','sort',{options:[['recommended','Recommended'],['price','Lowest price'],['memory','Highest memory']],value:filters.sort})}</form>${filters.workload?`<div class="note" style="margin-top:12px">${esc(filters.workload)} · ${filters.vram} GB+ VRAM · Max ${money(filters.budget)}/h. Estimates are selection heuristics; measure your actual workload. ${btn('Clear recommendation','clearFilters','text')}</div>`:''}</div><div class="section-head between"><h2>${offers.length} ${dual('GPU offers','پیشنهاد GPU')}</h2><small>Example listings · availability checked when booking</small></div><div class="grid g3">${offers.length?offers.map(o=>offerCard(o)).join(''):empty('No matching GPUs','Change your filters or budget.',btn('Clear filters','clearFilters'))}</div>${compare.size?`<div class="comparebar" style="margin-top:14px"><span>${compare.size} selected for comparison</span><div class="row">${btn('Clear','clearCompare','ghost')}${btn('Compare','compare','bright')}</div></div>`:''}`;
+  let offers = s.offers.filter(o => (!filters.search || (o.model + ' ' + o.provider + ' ' + o.region).toLowerCase().includes(filters.search.toLowerCase())) && o.vram >= Number(filters.vram) && (!filters.budget || o.price <= Number(filters.budget)) && (filters.mode === 'All' || o.mode === filters.mode) && (!filters.availableOnly || offerAvailability(o) === 'Available'));
+  offers.sort((a, b) => filters.sort === 'price' ? a.price - b.price : filters.sort === 'memory' ? b.vram - a.vram : Number(offerAvailability(b) === 'Available') - Number(offerAvailability(a) === 'Available') || Number(b.mode === 'Guaranteed') - Number(a.mode === 'Guaranteed') || a.price - b.price);
+  const selectedProject = s.projects.find(p => p.id === marketProject);
+  const chosen = s.offers.filter(o => compare.has(o.id));
+  const activeFilters = filters.search || Number(filters.vram) || filters.mode !== 'All' || filters.sort !== 'recommended' || filters.budget || filters.availableOnly;
+  const context = selectedProject ? `<div class="market-context"><span class="metric-icon">${ico('folder')}</span><div><strong>${dual('Attaching compute to','اتصال پردازش به')} ${esc(selectedProject.name)}</strong><small>${dual('This workspace will be preselected at checkout.','این فضای کاری در رزرو از پیش انتخاب می‌شود.')}</small></div><div class="row">${link('Open project','project/'+selectedProject.id,'text')}${btn('Clear','clearMarketProject','icon','close')}</div></div>` : '';
+  return heading('Marketplace', dual('Compare GPU capacity, rental terms and hourly pricing.', 'ظرفیت GPU، شرایط اجاره و قیمت ساعتی را مقایسه کنید.'), btn('Workload recommendation', 'recommend', 'primary', 'search')) + context + `
+    <div class="panel market-filter-panel"><form id="filters" class="filters ${filtersExpanded?'filters-expanded':''}" aria-label="${tr('Filter offers')}">${field('Search GPU or provider','search',{value:filters.search,cls:'search',placeholder:dual('Search model, provider or location','جستجوی مدل، ارائه‌دهنده یا مکان')})}${field('Minimum VRAM','vram',{options:[['0','Any memory'],['16','16 GB+'],['24','24 GB+'],['48','48 GB+'],['80','80 GB+']],value:filters.vram})}${field('Rental terms','mode',{options:['All','Guaranteed','Interruptible'],value:filters.mode})}${field('Sort by','sort',{options:[['recommended','Recommended'],['price','Lowest price'],['memory','Highest memory']],value:filters.sort})}</form>
+      <div class="market-filter-footer"><div class="mobile-filter-control">${btn(filtersExpanded?'Hide filters':'Filters','toggleMarketFilters','','settings',`aria-expanded="${filtersExpanded}" aria-controls="filters"`)}</div><label class="choice market-available"><input type="checkbox" data-available-only ${filters.availableOnly?'checked':''}> ${tr('Available now only')}</label><div class="row">${activeFilters?btn('Clear filters','clearFilters','text','close'):''}<small>${dual('Availability is rechecked at booking.','دسترس‌پذیری در زمان رزرو دوباره بررسی می‌شود.')}</small></div></div>
+      ${filters.workload?`<div class="recommendation-note"><span class="metric-icon">${ico('search')}</span><div><strong>${esc(filters.workload)}</strong><p>${filters.vram} GB+ VRAM · ${tr('Max')} ${money(filters.budget)}/h. ${dual('Suggested shortlist; validate actual workload compatibility.','فهرست پیشنهادی؛ سازگاری واقعی کار را بررسی کنید.')}</p></div>${btn('Clear recommendation','clearFilters','text')}</div>`:''}
+    </div>
+    <div class="section-head between market-results"><div><h2>${num(offers.length)} ${dual('GPU offers','پیشنهاد GPU')}</h2><small>${dual('Illustrative inventory','موجودی نمایشی')} · ${num(offers.filter(o=>offerAvailability(o)==='Available').length)} ${tr('available now')}</small></div>${chosen.length?`<span class="pill neutral">${num(chosen.length)} ${tr('selected')}</span>`:''}</div>
+    <div class="grid g3 offer-grid">${offers.length?offers.map(o=>offerCard(o)).join(''):`<section class="panel market-empty">${empty('No matching GPUs','Change your filters or budget.',btn('Clear filters','clearFilters','primary'))}</section>`}</div>
+    ${chosen.length?`<div class="comparebar" role="region" aria-label="${tr('Compare GPU offers')}"><div class="compare-summary"><strong>${num(chosen.length)} ${tr('selected for comparison')}</strong><small>${chosen.length<2?dual('Select one more offer to compare.','یک پیشنهاد دیگر را برای مقایسه انتخاب کنید.'):esc(chosen.map(o=>o.model).join(' · '))}</small></div><div class="row">${btn('Clear','clearCompare','ghost')}${btn('Compare','compare','bright','',chosen.length<2?'disabled':'')}</div></div>`:''}`;
 }
 
 function rentalsTable(rs) {
@@ -457,14 +665,44 @@ function projectStudio(pid) {
   const tabs = ['Overview', 'Files & data', 'Environment', 'Compute', 'Experiments', 'Artifacts', 'Agents'];
   let body = '';
   if (tab === 'Overview') {
-    body = `<div class="grid g3">${metric('Files & data',p.files.length,'Saved in the demonstration workspace','folder')}${metric('Experiments',p.jobs.length,'Illustrative jobs','activity')}${metric('Active compute',r?esc(r.model):'Detached',r?tr(r.status):'Attach a GPU when ready','gpu')}</div><div class="widecols" style="margin-top:16px">${section('Project lifecycle','Your assets stay available when compute is released.',`<div class="step"><span class="metric-icon">${ico('folder')}</span><div><h3>Workspace ready</h3><p>${p.files.length} file(s) · ${esc(p.environment)}</p></div></div><div class="step"><span class="metric-icon">${ico('gpu')}</span><div><h3>${r?esc(r.model):tr('No active compute')}</h3><p>${r?`${tr(r.status)} · ${money(r.cost)} authorized`:'Find suitable hardware and attach it temporarily.'}</p></div></div><div class="step"><span class="metric-icon">${ico('activity')}</span><div><h3>Experiment and results</h3><p>${p.jobs.length} jobs · ${p.files.filter(f=>['Artifact','Checkpoint'].includes(f.type)).length} saved outputs</p></div></div>`,r?btn('View compute','projectTab','primary','','data-tab="Compute"'):btn('Attach compute','attach','primary','gpu',`data-pid="${p.id}"`))}${section('Recent project files','Persisted locally across rental release.',p.files.length?p.files.slice(0,6).map(f=>`<div class="list-item"><span class="metric-icon">${ico('file')}</span><div class="item-main"><strong>${esc(f.name)}</strong><p>${esc(f.type)}</p></div>${btn('Details','viewFile','text','',`data-pid="${p.id}" data-name="${esc(f.name)}"`)}</div>`).join(''):empty('No files yet','Upload a file or import a Git repository.'),btn('Upload file','upload','','upload',`data-pid="${p.id}"`))}</div>`;
+    const artifacts = p.files.filter(f => ['Artifact', 'Checkpoint'].includes(f.type));
+    const latest = p.jobs[0];
+    const nextAction = r?.status === 'Active' ? btn('Run experiment', 'run', 'primary', 'terminal', `data-pid="${p.id}"`) : r ? btn('View compute', 'projectTab', 'primary', 'gpu', 'data-tab="Compute"') : btn('Browse GPU offers', 'browseForProject', 'primary', 'gpu', `data-pid="${p.id}"`);
+    const lifecycle = [{
+        icon: 'folder',
+        title: tr('Workspace ready'),
+        description: `${num(p.files.length)} ${tr('files')} · ${esc(p.environment)}`,
+        complete: true,
+        action: btn('Files & data', 'projectTab', 'text', '', 'data-tab="Files & data"')
+      },
+      {
+        icon: 'gpu',
+        title: r ? esc(r.model) : tr('No active compute'),
+        description: r ? `${tr(r.status)} · ${money(r.cost)} ${tr('authorized')}` : dual('Choose a resource that matches your workload.', 'منبعی متناسب با کار خود انتخاب کنید.'),
+        complete: Boolean(r),
+        action: r ? btn('View compute', 'projectTab', 'text', '', 'data-tab="Compute"') : btn('Quick attach', 'attach', 'text', '', 'data-pid="' + p.id + '"')
+      },
+      {
+        icon: 'activity',
+        title: tr('Experiments and results'),
+        description: `${num(p.jobs.length)} ${tr('experiments')} · ${num(artifacts.length)} ${tr('saved outputs')}`,
+        complete: artifacts.length > 0,
+        action: btn('Experiments', 'projectTab', 'text', '', 'data-tab="Experiments"')
+      }
+    ];
+    body = `<div class="studio-overview">
+      <div class="grid g3 metric-grid">${metric('Files & data',num(p.files.length),dual('Saved workspace files','فایل‌های فضای کاری'),'folder')}${metric('Experiments',num(p.jobs.length),dual('Submitted demo jobs','کارهای نمایشی ثبت‌شده'),'activity')}${metric('Active compute',r?esc(r.model):tr('Detached'),r?tr(r.status):tr('Attach a GPU when ready'),'gpu')}</div>
+      <div class="widecols studio-columns">${section('Project lifecycle',dual('Project assets remain available even when rented compute is released.','فایل‌های پروژه پس از آزادسازی پردازش اجاره‌ای نیز در دسترس هستند.'),`<div class="studio-lifecycle">${lifecycle.map((step,i)=>`<div class="lifecycle-step ${step.complete?'complete':''}"><div class="lifecycle-index"><span>${ico(step.complete?'check':step.icon)}</span>${i<lifecycle.length-1?'<i></i>':''}</div><div class="lifecycle-body"><strong>${step.title}</strong><p>${step.description}</p>${step.action}</div></div>`).join('')}</div><div class="studio-next"><div><strong>${r?.status==='Active'?tr('Ready to run'):r?tr('Reservation in progress'):tr('Ready to attach compute')}</strong><small>${r?.status==='Active'?dual('Submit a job and monitor progress.','کار را ثبت و پیشرفت را پیگیری کنید.'):dual('Choose a resource and review rental terms.','منبع را انتخاب و شرایط اجاره را بررسی کنید.')}</small></div>${nextAction}</div>`)}
+      ${section('Recent project files',dual('Files and outputs saved in this workspace.','فایل‌ها و خروجی‌های ذخیره‌شده در فضای کاری.'),p.files.length?`<div class="compact-files">${p.files.slice(0,5).map(f=>`<div class="list-item"><span class="metric-icon file-symbol">${ico('file')}</span><div class="item-main"><strong>${esc(f.name)}</strong><p>${esc(f.type)} · ${num(new Blob([f.content]).size)} B</p></div>${btn('Details','viewFile','text','','data-pid="'+p.id+'" data-name="'+esc(f.name)+'"')}</div>`).join('')}</div>`:empty('No files yet','Upload a file or import a Git repository.'),btn('Upload file','upload','','upload',`data-pid="${p.id}"`))}</div>
+      ${latest?section('Latest experiment',dual('Return to logs and saved results.','به گزارش‌ها و نتایج ذخیره‌شده بازگردید.'),`<div class="latest-experiment"><span class="metric-icon">${ico('activity')}</span><div><h3>${esc(latest.name)}</h3><small>${date(latest.started)}</small></div>${pill(latest.status)}<div class="row">${btn('Logs','logs','','terminal',`data-pid="${p.id}" data-id="${latest.id}"`)}${btn('View artifacts','projectTab','primary','','data-tab="Artifacts"')}</div></div>`):''}
+    </div>`;
   } else if (tab === 'Files & data' || tab === 'Artifacts') {
     const files = tab === 'Artifacts' ? p.files.filter(f => ['Artifact', 'Checkpoint'].includes(f.type)) : p.files;
     body = section(tab, tab === 'Artifacts' ? 'Download illustrative results or resume an experiment from a checkpoint.' : 'Files stay in your browser. Git imports store an illustrative repository reference; no network request.', files.length ? `<div class="tablewrap"><table><thead><tr><th>Name</th><th>Type</th><th>Size</th><th>Actions</th></tr></thead><tbody>${files.map(f=>`<tr><td>${ico('file')} ${esc(f.name)}</td><td>${esc(f.type)}</td><td>${num(new Blob([f.content]).size)} B</td><td>${btn('Details','viewFile','text','',`data-pid="${p.id}" data-name="${esc(f.name)}"`)}${btn('Download','download','text','download',`data-pid="${p.id}" data-name="${esc(f.name)}"`)}${f.type==='Checkpoint'?btn('Resume','resume','primary','',`data-pid="${p.id}" data-name="${esc(f.name)}"`):''}</td></tr>`).join('')}</tbody></table></div>` : empty('No files yet', 'Upload a file or run an experiment.'), tab === 'Files & data' ? btn('Upload file', 'upload', '', 'upload', `data-pid="${p.id}"`) + btn('Import Git', 'gitImport', 'primary', 'link', `data-pid="${p.id}"`) : '');
   } else if (tab === 'Environment') {
     body = section('Environment', 'Reproducible configuration stored with your workspace.', `<form data-form="environment" data-pid="${p.id}">${field('Prepared environment','environment',{options:['PyTorch 2.5 · Python 3.11','TensorFlow 2.16 · Python 3.11','CUDA 12.4 · Python 3.12','Custom container'],value:p.environment})}<div class="note">Environment selection is recorded in this demo. Private compute supports reviewed Python/CUDA environments, SSH and notebooks.</div><div class="modal-actions"><button class="btn primary" type="submit">${tr('Save')}</button></div></form><pre>environment: ${esc(p.environment)}\nworkspace: ${esc(p.id)}\npersistence: browser demonstration\n</pre>`);
   } else if (tab === 'Compute') {
-    body = r ? `<div class="widecols">${section('Connected resource','Temporary compute reservation',`<div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h2>${esc(r.model)}</h2><p>${esc(r.provider)} · ${tr(r.mode)}</p></div></div>${pill(r.status)}</div><div class="rule"></div><div class="grid g2">${metric('Rental estimate',money(r.cost),'Authorized demonstration spend','wallet')}${metric('Ends',esc(date(r.end)),'Window duration '+r.hours+' h','clock')}</div><div class="rule"></div><div class="row">${r.status==='Active'?btn('Extend rental','extend','','clock',`data-id="${r.id}"`)+btn('Run experiment','run','primary','terminal',`data-pid="${p.id}"`):''}${btn(r.status==='Scheduled'?'Cancel reservation':'Release compute','release','danger','power',`data-id="${r.id}"`)}${r.status==='Provisioning'?btn('Simulate failure','provisionFailure','danger','',`data-id="${r.id}"`):''}${r.mode==='Interruptible'?btn('Simulate interruption','interrupt','danger','',`data-id="${r.id}"`):''}</div>`)}${section('Execution access','Illustrative access sessions',`<div class="stack">${['JupyterLab','SSH session','Terminal'].map(n=>`<div class="list-item"><span class="metric-icon">${ico('terminal')}</span><div class="item-main"><strong>${n}</strong><p>Demonstration session</p></div>${btn('Open','session','','',`data-pid="${p.id}" data-kind="${n}"`)}</div>`).join('')}</div>`)}</div>` : section('No active compute', 'Your project is saved and available without a rental.', empty('No active compute', 'Find available hardware and reserve a rental window.', btn('Attach compute', 'attach', 'primary', 'gpu', `data-pid="${p.id}"`)));
+    body = r ? `<div class="widecols">${section('Connected resource','Temporary compute reservation',`<div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h2>${esc(r.model)}</h2><p>${esc(r.provider)} · ${tr(r.mode)}</p></div></div>${pill(r.status)}</div><div class="rule"></div><div class="grid g2">${metric('Rental estimate',money(r.cost),'Authorized demonstration spend','wallet')}${metric('Ends',esc(date(r.end)),'Window duration '+r.hours+' h','clock')}</div><div class="rule"></div><div class="row">${r.status==='Active'?btn('Extend rental','extend','','clock',`data-id="${r.id}"`)+btn('Run experiment','run','primary','terminal',`data-pid="${p.id}"`):''}${btn(r.status==='Scheduled'?'Cancel reservation':'Release compute','release','danger','power',`data-id="${r.id}"`)}${r.status==='Provisioning'?btn('Simulate failure','provisionFailure','danger','',`data-id="${r.id}"`):''}${r.mode==='Interruptible'?btn('Simulate interruption','interrupt','danger','',`data-id="${r.id}"`):''}</div>`)}${section('Execution access','Illustrative access sessions',`<div class="stack">${['JupyterLab','SSH session','Terminal'].map(n=>`<div class="list-item"><span class="metric-icon">${ico('terminal')}</span><div class="item-main"><strong>${n}</strong><p>Demonstration session</p></div>${btn('Open','session','','',`data-pid="${p.id}" data-kind="${n}"`)}</div>`).join('')}</div>`)}</div>` : `<section class="panel studio-empty-compute"><div class="onboard-copy"><span class="onboard-icon">${ico('gpu')}</span><h2>${tr('No active compute')}</h2><p>${dual('Your project and files are ready. Attach a GPU when your experiment needs one.','پروژه و فایل‌ها آماده هستند. در زمان نیاز آزمایش، GPU متصل کنید.')}</p><div class="row">${btn('Browse GPU offers','browseForProject','primary','gpu',`data-pid="${p.id}"`)}${btn('Quick attach','attach','','',`data-pid="${p.id}"`)}</div></div><div class="onboard-example"><div class="attachment-intro"><span class="project-symbol">${ico('folder')}</span><div><strong>${esc(p.name)}</strong><small>${num(p.files.length)} ${tr('files')} · ${tr('Persistent')}</small></div>${pill('Detached')}</div><div class="note">${ico('shield')} ${dual('Release compute at any time while retaining the workspace.','پردازش را در هر زمان آزاد کنید و فضای کاری را حفظ کنید.')}</div></div></section>`;
     if (r) {
       const usage = store.usage(r),
         offer = s.offers.find(o => o.id === r.offerId);
@@ -478,23 +716,56 @@ function projectStudio(pid) {
   } else {
     body = section('Authorized agents', 'Project-specific grants and activity.', s.agents.filter(a => a.pid === p.id).map(a => agentCard(a)).join('') || empty('No agents authorized', 'Create a scoped agent grant to operate this workspace.'), btn('New agent', 'newAgent', 'primary', 'agent', `data-pid="${p.id}"`));
   }
-  return `<div class="studio-title page-title"><a href="#projects" class="small">${tr('Projects')} / ${tr('Project Studio')}</a><div class="between" style="margin-top:10px"><div><h1>${esc(p.name)}</h1><p>${esc(p.description||'Persistent workspace')}</p></div><div class="row">${pill(r?.status||'Detached')}${btn('Edit project','editProject','','settings',`data-pid="${p.id}"`)}${r?btn('View compute','projectTab','primary','','data-tab="Compute"'):btn('Attach compute','attach','primary','gpu',`data-pid="${p.id}"`)}</div></div></div><nav class="tabs" aria-label="Project sections">${tabs.map(t=>`<button class="tab ${tab===t?'active':''}" data-action="projectTab" data-tab="${t}" ${tab===t?'aria-current="page"':''}>${esc(tr(t))}</button>`).join('')}</nav>${body}`;
+  const tabIcons = {
+    'Overview': 'home',
+    'Files & data': 'folder',
+    'Environment': 'terminal',
+    'Compute': 'gpu',
+    'Experiments': 'activity',
+    'Artifacts': 'download',
+    'Agents': 'agent'
+  };
+  return `<div class="studio-title"><div class="studio-header"><div class="studio-identity"><span class="studio-symbol">${ico('folder')}</span><div><div class="studio-kicker"><a href="#projects">${tr('Projects')}</a><span>/</span>${tr('Project Studio')}</div><h1>${esc(p.name)}</h1><p>${esc(p.description||tr('Persistent workspace'))}</p></div></div><div class="row page-actions">${pill(r?.status||'Detached')}${btn('Edit project','editProject','','settings',`data-pid="${p.id}"`)}${r?btn('View compute','projectTab','primary','gpu','data-tab="Compute"'):btn('Attach compute','attach','primary','gpu',`data-pid="${p.id}"`)}</div></div></div>
+    <nav class="tabs studio-tabs" aria-label="${tr('Project sections')}">${tabs.map(t=>`<button type="button" class="tab ${tab===t?'active':''}" data-action="projectTab" data-tab="${t}" ${tab===t?'aria-current="page"':''}>${ico(tabIcons[t])}<span>${esc(tr(t))}</span>${t==='Files & data'&&p.files.length?`<small>${num(p.files.length)}</small>`:''}</button>`).join('')}</nav><div class="studio-body">${body}</div>`;
 }
 
 function provider() {
   const owned = s.offers.filter(o => o.owner),
-    rs = s.rentals.filter(r => owned.some(o => o.id === r.offerId)),
-    receipts = s.receipts.filter(r => owned.some(o => s.rentals.find(x => x.id === r.rentalId)?.offerId === o.id));
-  return heading('Provider Console', 'Connect authorized capacity, choose when to share it, and track demo rentals.', btn('Connect hardware', 'connectHardware', 'primary', 'plus')) + `<div class="grid g4">${metric('Published resources',owned.filter(o=>o.available).length,'Demo inventory','gpu')}${metric('Connected hardware',owned.length,'Locally configured resources','activity')}${metric('Active rentals',rs.filter(r=>r.status==='Active').length,'Provider rental windows','clock')}${metric('Provider earnings',num(receipts.reduce((v,r)=>v+store.netReceipt(r).providerNet,0))+' <small>toman</small>','Illustrative, unpaid','wallet')}</div><div style="height:22px"></div>${section('Hardware inventory','Only resources you configure in this demo can be managed here.',owned.length?`<div class="grid g2">${owned.map(o=>`<div class="panel" style="box-shadow:none"><div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h3>${esc(o.model)}</h3><small>${o.vram} GB · ${esc(o.provider)}</small></div></div>${pill(o.available?'Available':'Unpublished')}</div><div class="rule"></div><p>${money(o.price)}/hour · ${tr(o.mode)}</p><p class="small">${o.blockStart?`Internal use: ${date(o.blockStart)} – ${date(o.blockEnd)}`:'No internal-use reservation'}</p><p class="small">Verification: simulated authorization · Health: illustrative · Safety limits: ${o.safety||85}°C</p><div class="row" style="margin-top:12px">${btn('Availability','availability','','clock',`data-id="${o.id}"`)}${btn('Edit price','editOffer','','wallet',`data-id="${o.id}"`)}${btn('Simulate disconnection','disconnect','danger','',`data-id="${o.id}"`)}</div></div>`).join('')}</div>`:empty('Connect your first GPU','Use the guided onboarding to discover hardware specifications, configure sharing conditions and publish a sample offer.',btn('Connect hardware','connectHardware','primary','gpu')))}<div style="height:16px"></div><div class="widecols">${section('Rentals & calendar','Guaranteed bookings are protected from later internal-use conflicts.',rs.length?rentalsTable(rs):empty('No rentals','Publish a GPU, then reserve it for a demo project from the marketplace.'))}${section('Provider analytics','Utilization and earnings derived from local demo receipts.',`<div class="chart" aria-label="Illustrative utilization">${Array.from({length:10},(_,i)=>`<i class="bar ${i%2?'alt':''}" style="height:${rs.length?Math.min(100,(i+1)*rs.length*11):4}%"></i>`).join('')}</div><div class="chart-labels"><span>Illustrative history</span><span>Now</span></div><div class="rule"></div><div class="between"><span>Completed receipts</span><strong>${receipts.length}</strong></div><div class="between"><span>Commission (demo 10%)</span><strong>${money(receipts.reduce((v,r)=>v+store.netReceipt(r).commission,0))}</strong></div><div class="rule"></div>${link('Billing','billing','text')}`)}</div>`;
+    rs = s.rentals.filter(r => owned.some(o => o.id === r.offerId));
+  const published = owned.filter(o => o.available),
+    active = rs.filter(r => r.status === 'Active');
+  const receipts = s.receipts.filter(r => owned.some(o => s.rentals.find(x => x.id === r.rentalId)?.offerId === o.id));
+  const earnings = receipts.reduce((sum, r) => sum + store.netReceipt(r).providerNet, 0),
+    commission = receipts.reduce((sum, r) => sum + store.netReceipt(r).commission, 0);
+  const onboarding = `<section class="onboard-panel provider-onboarding"><div class="onboard-copy"><span class="onboard-icon">${ico('gpu')}</span><h2>${dual('Connect your first resource','اولین منبع خود را متصل کنید')}</h2><p>${dual('Publish a simulated GPU offer with your own price, schedule and safety settings.','یک پیشنهاد GPU نمایشی با قیمت، زمان‌بندی و تنظیمات ایمنی خود منتشر کنید.')}</p>${btn('Connect hardware','connectHardware','primary','plus')}<small>${dual('Demo resources require no software installation.','منابع نمایشی نیازی به نصب نرم‌افزار ندارند.')}</small></div><div class="onboard-example"><div class="onboard-steps"><div><span>${ico('gpu')}</span><div><strong>${dual('Configure hardware','پیکربندی سخت‌افزار')}</strong><small>GPU · VRAM · CPU · RAM</small></div></div><div><span>${ico('clock')}</span><div><strong>${dual('Set availability and rates','تنظیم زمان دسترسی و قیمت')}</strong><small>${dual('Guaranteed or interruptible rental','اجاره تضمینی یا وقفه‌پذیر')}</small></div></div><div><span>${ico('grid')}</span><div><strong>${dual('Publish to marketplace','انتشار در بازار')}</strong><small>${dual('Track bookings and earnings','پیگیری رزروها و درآمد')}</small></div></div></div></div></section>`;
+  const inventory = owned.length ? `<div class="grid g2 provider-grid">${owned.map(o=>`<article class="panel provider-card"><div class="between"><div class="row"><div class="gpu-icon">${ico('gpu')}</div><div><h3>${esc(o.model)}</h3><small>${esc(o.provider)} · ${o.vram} GB VRAM</small></div></div>${pill(o.available?'Available':'Unpublished')}</div><div class="provider-card-facts"><div><small>${tr('Hourly price')}</small><strong>${money(o.price)}</strong></div><div><small>${tr('Rental type')}</small><strong>${tr(o.mode)}</strong></div><div><small>${tr('Safety policy')}</small><strong>${o.safety||85}°C</strong></div></div><div class="provider-health"><span>${ico('activity')}</span><small>${dual('Hardware health is illustrative. No live temperature reading.','وضعیت سخت‌افزار نمایشی است و دمای واقعی خوانده نمی‌شود.')}</small></div><div class="provider-window"><span>${ico('clock')}</span><div><strong>${tr('Internal use')}</strong><small>${o.blockStart?`${date(o.blockStart)} – ${date(o.blockEnd)}`:dual('No restricted window','بدون بازه محدود')}</small></div></div><div class="provider-card-actions row">${btn('Availability','availability','','clock',`data-id="${o.id}"`)}${btn('Edit price','editOffer','','wallet',`data-id="${o.id}"`)}${btn('Disconnect demo','disconnect','danger text','power',`data-id="${o.id}"`)}</div></article>`).join('')}</div>` : empty('No resources yet', 'Connect a demo GPU to create an offer.');
+  return heading('Provider Console', dual('Publish resources and manage availability, rentals and earnings.', 'منابع را منتشر کرده و دسترسی، اجاره و درآمد را مدیریت کنید.'), owned.length ? btn('Connect hardware', 'connectHardware', 'primary', 'plus') : '') +
+    (!owned.length ? onboarding : '') + `<div class="grid g4 metric-grid">${metric('Published resources',num(published.length),tr('Demo inventory'),'gpu')}${metric('Connected hardware',num(owned.length),tr('Configured resources'),'activity')}${metric('Active rentals',num(active.length),tr('Current rental windows'),'clock')}${metric('Provider earnings',num(earnings)+' <small>'+tr('Toman')+'</small>',tr('Illustrative, unpaid'),'wallet')}</div>
+    ${owned.length?`<div class="provider-inventory">${section('Hardware inventory',dual('Manage demo resources and their sharing policies.','منابع نمایشی و سیاست‌های اشتراک را مدیریت کنید.'),inventory,btn('Connect hardware','connectHardware','','plus'))}</div>`:''}
+    <div class="dashboard-bottom widecols">${section('Rentals & calendar',dual('Existing guaranteed reservations are protected.','رزروهای تضمینی جاری محافظت می‌شوند.'),rs.length?rentalsTable(rs):`<div class="inline-empty"><span class="metric-icon">${ico('clock')}</span><div><h3>${tr('No rentals')}</h3><p>${dual('Published resources can be booked in Marketplace.','منابع منتشرشده در بازار قابل رزرو هستند.')}</p></div>${link('Marketplace','market','text')}</div>`)}
+    ${section('Provider earnings',dual('Derived from your local demo receipts.','برگرفته از رسیدهای نمایشی محلی.'),`<div class="provider-stat"><span>${tr('Currently rented')}</span><strong>${active.length} / ${owned.length}</strong></div><div class="progress" style="margin:10px 0 13px"><i style="width:${owned.length?Math.min(100,active.length/owned.length*100):0}%"></i></div><div class="list-item"><span>${tr('Completed receipts')}</span><strong>${receipts.length}</strong></div><div class="list-item"><span>${tr('Commission (demo 10%)')}</span><strong>${money(commission)}</strong></div><div class="list-item"><span>${tr('Net earnings')}</span><strong>${money(earnings)}</strong></div><div class="note" style="margin-top:12px">${dual('Illustrative receipts. No payouts or real settlement occur.','رسیدهای نمایشی؛ بدون پرداخت یا تسویه واقعی.')}</div>`,link('Billing','billing','text'))}</div>`;
 }
 
 function agentCard(a) {
   const status = a.status === 'Revoked' ? 'Revoked' : a.expiry <= now() ? 'Expired' : 'Active';
-  return `<article class="panel" style="box-shadow:none"><div class="between"><div class="row"><span class="metric-icon">${ico('agent')}</span><div><h3>${esc(a.name)}</h3><small>${esc(store.getProject(a.pid).name)}</small></div></div>${pill(status)}</div><div class="rule"></div><div class="between"><small>Authorized amount</small><strong>${money(a.used)} / ${money(a.limit)}</strong></div><div class="progress" style="margin:9px 0"><i style="width:${a.limit?Math.min(100,a.used/a.limit*100):0}%"></i></div><div class="row" style="margin:12px 0">${a.scopes.map(x=>`<span class="pill neutral">${esc(x)}</span>`).join('')}</div><small>${esc(a.mode)} · Expires ${date(a.expiry)} · Demo credential</small><div class="row" style="margin-top:14px">${btn('Agent operations','agentOps','primary','terminal',`data-id="${a.id}"`)}${btn('Revoke access','revoke','danger','',`data-id="${a.id}"`)}</div></article>`;
+  const project = store.getProject(a.pid),
+    remaining = Math.max(0, a.limit - a.used);
+  return `<article class="panel agent-card"><div class="between"><div class="row"><span class="agent-symbol">${ico('agent')}</span><div><h3>${esc(a.name)}</h3><a class="small" href="#project/${a.pid}">${esc(project.name)}</a></div></div>${pill(status)}</div>
+  <div class="agent-budget"><div class="between"><small>${tr('Authorized amount')}</small><strong>${money(a.used)} / ${money(a.limit)}</strong></div><div class="progress"><i style="width:${a.limit?Math.min(100,a.used/a.limit*100):0}%"></i></div><small>${money(remaining)} ${tr('remaining')}</small></div>
+  <div class="row agent-scopes" aria-label="${tr('Permission scopes')}">${a.scopes.map(x=>`<span class="pill neutral">${esc(x)}</span>`).join('')}</div><div class="agent-meta"><span>${ico('shield')}${esc(tr(a.mode))}</span><span>${ico('clock')}${tr('Expires')} ${date(a.expiry)}</span></div>
+  <div class="card-footer">${status==='Active'?btn('Agent operations','agentOps','primary','terminal',`data-id="${a.id}"`)+btn('Revoke access','revoke','danger text','',`data-id="${a.id}"`):`<span class="small">${dual('Grant cannot authorize new operations.','مجوز نمی‌تواند عملیات جدید را تأیید کند.')}</span>`}</div></article>`;
 }
 
 function agents() {
-  return heading('Agent Hub', 'Authorize external agents to act on a project with explicit scopes, expiry and spending boundaries.', btn('New agent', 'newAgent', 'primary', 'plus')) + `<div class="grid g3">${metric('Active agents',s.agents.filter(a=>a.status==='Active'&&a.expiry>now()).length,'Scoped demonstration grants','agent')}${metric('Pending approvals',s.approvals.filter(a=>a.status==='Pending').length,'User authorization required','shield')}${metric('Agent spend',num(s.agents.reduce((v,a)=>v+a.used,0))+' <small>toman</small>','Authorized demo amounts','wallet')}</div><div style="height:20px"></div>${section('Connected agents','Each grant is restricted to selected operations and one project.',s.agents.length?`<div class="grid g2">${s.agents.map(agentCard).join('')}</div>`:empty('No agents connected','Create a grant and try agent-requested GPU allocation, execution and release.',btn('New agent','newAgent','primary','agent')))}<div style="height:16px"></div><div class="widecols">${section('Approval requests','Authorize or deny spending outside an existing grant.',s.approvals.length?s.approvals.map(q=>`<div class="list-item"><div class="item-main"><strong>${esc(s.agents.find(a=>a.id===q.agentId)?.name)} · ${esc(s.offers.find(o=>o.id===q.offerId)?.model)}</strong><p>${money(q.cost)} · ${esc(store.getProject(q.pid).name)} · ${q.hours} h</p></div><div class="row">${pill(q.status)}${q.status==='Pending'?btn('Approve','approve','primary','',`data-id="${q.id}"`)+btn('Deny','deny','danger','',`data-id="${q.id}"`):''}</div></div>`).join(''):empty('No approval requests','Agent requests outside limits appear here.'))}${section('Agent activity','Audit trail of demonstration operations.',activity(8,'agent'))}</div><div style="height:16px"></div>${section('Integration setup','The archived private platform contains a Python SDK, CLI and stdio MCP server. Public demo operations are browser-local.',`<div class="grid g2"><div><h3>Python SDK / API</h3><pre>pip install './clients[mcp]'\npython -m tavanex --help</pre></div><div><h3>MCP server</h3><pre>tavanex-mcp --help\n# Configure restricted private grant</pre></div></div>`,link('Developer guides','docs','primary'))}`;
+  const active = s.agents.filter(a => a.status === 'Active' && a.expiry > now()),
+    pending = s.approvals.filter(a => a.status === 'Pending');
+  const onboarding = `<section class="onboard-panel agent-onboarding"><div class="onboard-copy"><span class="onboard-icon">${ico('agent')}</span><h2>${dual('Give an agent a limited grant','به عامل مجوز محدود بدهید')}</h2><p>${dual('Choose a workspace, select allowed operations and control how much an agent can spend.','فضای کاری، عملیات مجاز و سقف هزینه عامل را تعیین کنید.')}</p>${btn('New agent','newAgent','primary','plus')}<small>${dual('Demo grants stay within this browser.','مجوزهای نمایشی در همین مرورگر باقی می‌مانند.')}</small></div><div class="onboard-example"><div class="example-grant"><div class="between"><strong>${dual('Example authorization','مجوز نمونه')}</strong><span class="pill neutral">${tr('Illustrative')}</span></div><div class="list-item"><span>${ico('folder')} ${tr('Authorized project')}</span><strong>Atlas</strong></div><div class="list-item"><span>${ico('shield')} ${tr('Permission scopes')}</span><span class="pill">read · execute</span></div><div class="list-item"><span>${ico('wallet')} ${tr('Spending limit')}</span><strong>120,000 toman</strong></div><div class="note">${ico('check')} ${dual('Explicit approval is required when the limit is exceeded.','در صورت عبور از سقف، تأیید صریح لازم است.')}</div></div></div></section>`;
+  const requests = s.approvals.length ? s.approvals.map(q => `<div class="list-item approval-item"><div class="item-main"><strong>${esc(s.agents.find(a=>a.id===q.agentId)?.name)} · ${esc(s.offers.find(o=>o.id===q.offerId)?.model)}</strong><p>${money(q.cost)} · ${esc(store.getProject(q.pid).name)} · ${q.hours} h</p></div><div class="row">${pill(q.status)}${q.status==='Pending'?btn('Approve','approve','primary','',`data-id="${q.id}"`)+btn('Deny','deny','danger','',`data-id="${q.id}"`):''}</div></div>`).join('') : `<div class="inline-empty"><span class="metric-icon">${ico('shield')}</span><div><h3>${tr('No approval requests')}</h3><p>${tr('Agent requests outside limits appear here.')}</p></div></div>`;
+  return heading('Agent Hub', dual('Authorize project operations, track spending and review approvals.', 'عملیات پروژه را مجاز کنید، هزینه‌ها و تأییدها را بررسی کنید.'), s.agents.length ? btn('New agent', 'newAgent', 'primary', 'plus') : '') +
+    (!s.agents.length ? onboarding : '') + `<div class="grid g3 metric-grid">${metric('Active agents',num(active.length),tr('Scoped demonstration grants'),'agent')}${metric('Pending approvals',num(pending.length),tr('User authorization required'),'shield')}${metric('Agent spend',num(s.agents.reduce((sum,a)=>sum+a.used,0))+' <small>'+tr('Toman')+'</small>',tr('Authorized demo amounts'),'wallet')}</div>
+    ${s.agents.length?`<div class="dashboard-bottom">${section('Connected agents',dual('Grants are scoped to one project and selected operations.','مجوزها به یک پروژه و عملیات انتخاب‌شده محدود هستند.'),`<div class="grid g2 agent-grid">${s.agents.map(agentCard).join('')}</div>`,btn('New agent','newAgent','','plus'))}</div>`:''}
+    <div class="dashboard-bottom widecols">${section('Approval requests',dual('Review requested spending before allocating resources.','پیش از تخصیص منابع هزینه درخواستی را بررسی کنید.'),requests)}${section('Agent activity',dual('A local record of authorized operations.','سابقه محلی عملیات مجاز.'),activity(6,'agent'))}</div>
+    <div class="dashboard-bottom">${section('Integration setup',dual('API, CLI and MCP are supported by the separate reviewed private platform.','API، CLI و MCP توسط پلتفرم خصوصی جداگانه پشتیبانی می‌شوند.'),`<div class="integration-row"><div><span class="metric-icon">${ico('terminal')}</span><div><strong>Python SDK / API</strong><small>Private deployment</small></div></div><div><span class="metric-icon">${ico('agent')}</span><div><strong>MCP server</strong><small>Scoped private grant</small></div></div></div>`,link('Developer guides','docs','primary','book'))}</div>`;
 }
 
 function billing() {
@@ -523,6 +794,8 @@ function render() {
   document.documentElement.dir = s.lang === 'fa' ? 'rtl' : 'ltr';
   document.body.classList.toggle('dark', s.theme === 'dark');
   const route = location.hash.slice(1) || 'home';
+  const pageTitle = route === 'home' ? dual('Power, shared.', 'قدرت، مشترک.') : route.startsWith('project/') ? (s.projects.find(p => p.id === route.slice(8))?.name || tr('Project Studio')) : tr(navName(route));
+  document.title = `${pageTitle} | Tavanex`;
   let body;
   if (route === 'home') {
     app.innerHTML = landing();
@@ -545,8 +818,15 @@ function render() {
   } [route] || dashboard)();
   app.innerHTML = shell(route, body);
   localize(app);
+  syncNavigationAccessibility();
   if (store.storageFailed) app.querySelector('.demo-strip').append(' · Browser storage unavailable');
 }
+
+function syncNavigationAccessibility() {
+  const nav = document.querySelector('.sidebar');
+  if (nav) nav.inert = window.matchMedia('(max-width:760px)').matches && !menu;
+}
+window.matchMedia('(max-width:760px)').addEventListener('change', syncNavigationAccessibility);
 
 function finish(message, route) {
   modal.close();
@@ -572,37 +852,107 @@ function projectForm(pid) {
 
 function booking(o, pid) {
   if (!o?.available) {
-    show('Offer unavailable', `<p>This illustrative GPU is currently unpublished or unavailable. Choose a different offer or reservation window.</p><div class="modal-actions">${link('Explore GPUs','market','primary')}</div>`);
+    show('Offer unavailable', `<div class="note warning">${tr('This GPU is unavailable for new rentals.')}</div><p>${dual('Choose another listing or return to the marketplace.','پیشنهاد دیگری را انتخاب کنید یا به بازار برگردید.')}</p><div class="modal-actions">${btn('Close','close')}${link('Explore GPUs','market','primary')}</div>`);
     return;
   }
-  show('Reserve ' + o.model, form('book', `<div class="note">${esc(o.model)} · ${o.vram} GB VRAM · ${esc(o.provider)} · ${money(o.price)}/h · ${tr(o.mode)}</div><div style="height:15px"></div>${field('Project','pid',{options:projectOptions(),value:pid||s.projects[0].id})}${field('Duration (hours)','hours',{type:'number',value:1,min:.25,max:168,step:.25,required:true})}${field('Start','start',{type:'datetime-local',help:'Leave empty for on-demand. Availability is rechecked at confirmation.'})}<div class="between note"><strong>Estimated authorization</strong><strong id="quote">${money(o.price)}</strong></div><p class="small" style="margin-top:10px">${o.mode==='Guaranteed'?'Guaranteed window: protected from provider schedule edits.':'Interruptible: provider may terminate access. Saved project assets remain.'} Simulated minute metering ends at release. The public demo never charges money.</p><label class="choice"><input type="checkbox" required name="terms"> I understand these demonstration rental terms.</label>`, 'Confirm reservation', `data-id="${o.id}"`));
+  const chosen = s.projects.find(p => p.id === (pid || marketProject)) || s.projects.find(p => !store.active(p.id)) || s.projects[0];
+  const options = s.projects.map(p => [p.id, `${p.name}${store.active(p.id)?' · '+tr('Has active rental'):''}`]);
+  const remaining = store.remaining();
+  show('Reserve ' + o.model, form('book', `<div class="booking-offer"><span class="gpu-icon">${ico('gpu')}</span><div><h3>${esc(o.model)}</h3><small>${o.vram} GB VRAM · ${esc(o.provider)}</small></div>${pill(offerAvailability(o))}</div>
+    <div class="checkout-grid"><div class="booking-form">${field('Project','pid',{options,value:chosen.id})}
+    <div id="booking-project-note" class="booking-project-note" aria-live="polite"></div>
+    <div class="field"><label for="f-hours">${tr('Duration (hours)')}</label><div class="duration-options" role="group" aria-label="${tr('Choose rental duration')}">${[[.25,'15 min'],[1,'1 hour'],[4,'4 hours'],[8,'8 hours']].map(([hours,label])=>`<button type="button" class="duration-choice ${hours===1?'selected':''}" data-action="durationPreset" data-hours="${hours}" aria-pressed="${hours===1}">${tr(label)}</button>`).join('')}</div><input id="f-hours" name="hours" type="number" value="1" min="0.25" max="168" step="0.25" required></div>
+    ${field('Start','start',{type:'datetime-local',help:dual('Leave blank for on-demand. Choose a date and time to schedule ahead.','برای اجاره فوری خالی بگذارید. برای زمان‌بندی، تاریخ و زمان انتخاب کنید.')})}<p id="booking-window-note" class="small booking-project-note" aria-live="polite"></p></div>
+    <div class="checkout-side"><div class="booking-summary"><div class="between"><span>${tr('Hourly rate')}</span><strong>${money(o.price)}/h</strong></div><div class="between"><span>${tr('Available budget')}</span><strong>${money(remaining)}</strong></div><div class="rule"></div><div class="between booking-total"><div><strong>${tr('Estimated authorization')}</strong><small>${dual('Simulated maximum for selected duration','حداکثر نمایشی برای مدت انتخابی')}</small></div><strong id="quote">${money(o.price)}</strong></div><p class="small" id="booking-budget-note" aria-live="polite"></p></div>
+    <div class="booking-terms"><div class="row">${ico(o.mode==='Guaranteed'?'shield':'clock')}<strong>${tr(o.mode)} ${tr('rental')}</strong></div><p>${o.mode==='Guaranteed'?dual('Your booking window is protected from provider schedule edits.','بازه رزرو شما در برابر تغییر برنامه ارائه‌دهنده محافظت می‌شود.'):dual('The provider may interrupt access. Saved project assets remain.','ارائه‌دهنده ممکن است دسترسی را قطع کند؛ فایل‌های پروژه حفظ می‌شوند.')}</p><p>${dual('Usage is simulated and metering stops on release.','مصرف شبیه‌سازی می‌شود و هزینه‌سنجی هنگام آزادسازی متوقف می‌شود.')}</p></div></div></div>
+    <label class="choice terms-choice"><input type="checkbox" required name="terms">${dual('I understand the demo rental terms.','شرایط اجاره نمایشی را می‌پذیرم.')}</label>`, 'Confirm reservation', `data-id="${o.id}"`), true);
+  updateBookingEstimate();
+}
+
+function updateBookingEstimate() {
+  const formEl = modal.querySelector('[data-form=book]');
+  if (!formEl) return;
+  const o = s.offers.find(x => x.id === formEl.dataset.id),
+    h = Number(formEl.elements.hours.value),
+    project = formEl.elements.pid.value;
+  const quote = modal.querySelector('#quote'),
+    budgetNote = modal.querySelector('#booking-budget-note'),
+    projectNote = modal.querySelector('#booking-project-note'),
+    windowNote = modal.querySelector('#booking-window-note');
+  const start = formEl.elements.start.value ? new Date(formEl.elements.start.value).getTime() : now(),
+    end = start + h * 3600000;
+  const occupied = store.overlaps(o.id, start, end) || Boolean(o.blockStart && start < o.blockEnd && o.blockStart < end);
+  const invalidTime = !Number.isFinite(start) || start < now() - 60000;
+  windowNote.textContent = invalidTime ? dual('Choose a current or future start time.', 'زمان شروع فعلی یا آینده انتخاب کنید.') : occupied ? dual('This rental window is unavailable. Choose another start time or GPU.', 'این بازه اجاره در دسترس نیست. زمان یا GPU دیگری انتخاب کنید.') : '';
+  const current = store.active(project),
+    submit = formEl.querySelector('button[type=submit]');
+  projectNote.textContent = current ? dual('This project already has a reservation. Release it or choose another project.', 'این پروژه رزرو دارد. آن را آزاد کنید یا پروژه دیگری را انتخاب کنید.') : '';
+  formEl.querySelectorAll('[data-action=durationPreset]').forEach(b => {
+    const active = Number(b.dataset.hours) === h;
+    b.classList.toggle('selected', active);
+    b.setAttribute('aria-pressed', String(active));
+  });
+  try {
+    const amount = store.quote(o, h),
+      remaining = store.remaining() - amount;
+    quote.textContent = money(amount);
+    budgetNote.textContent = remaining < 0 ? dual('This estimate exceeds your available budget.', 'این برآورد از بودجه در دسترس بیشتر است.') : dual('Available after authorization: ', 'بودجه باقی‌مانده پس از مجوز: ') + money(remaining);
+    budgetNote.classList.toggle('negative', remaining < 0);
+    submit.disabled = Boolean(current) || remaining < 0 || occupied || invalidTime;
+  } catch {
+    quote.textContent = '—';
+    budgetNote.textContent = dual('Enter a duration between 15 minutes and 7 days.', 'مدت بین ۱۵ دقیقه و ۷ روز را وارد کنید.');
+    submit.disabled = true;
+  }
 }
 
 function newAgent(pid) {
-  show('New agent', form('newAgent', field('Agent name', 'name', {
-    required: true,
-    placeholder: 'Research assistant'
-  }) + field('Authorized project', 'pid', {
-    options: projectOptions(),
-    value: pid || s.projects[0].id
-  }) + `<label>Permission scopes</label><div class="grid g2" style="margin-bottom:16px">${['read','discover','allocate','execute','artifacts','release'].map(x=>`<label class="choice"><input type="checkbox" name="scope" value="${x}" checked> ${x}</label>`).join('')}</div>` + field('Spending limit (toman)', 'limit', {
-    type: 'number',
-    value: 120000,
-    min: 0,
-    required: true
-  }) + field('Authorization (days)', 'days', {
-    type: 'number',
-    value: 7,
-    min: 1,
-    max: 90,
-    required: true
-  }) + field('Authorization mode', 'mode', {
-    options: ['Approval', 'Budget autonomy']
-  }) + `<div class="note">This grant is a simulation, with no usable external credentials. Unapproved expenditure is blocked.</div>`, 'Create grant'));
+  const scopes = [
+    ['read', 'Read workspace files'],
+    ['discover', 'Find GPU offers'],
+    ['allocate', 'Request compute'],
+    ['execute', 'Run and inspect jobs'],
+    ['artifacts', 'Retrieve outputs'],
+    ['release', 'Release resources']
+  ];
+  show('New agent', form('newAgent', `<p class="form-intro">${dual('Choose what this agent can do and define its spending authority.','عملیات مجاز و سقف هزینه عامل را تعیین کنید.')}</p>${field('Agent name','name',{required:true,placeholder:'Research assistant'})}${field('Authorized project','pid',{options:projectOptions(),value:pid||s.projects[0].id})}<fieldset class="scope-fieldset"><legend>${tr('Permission scopes')}</legend><div class="scope-grid">${scopes.map(([scope,desc])=>`<label class="scope-option"><input type="checkbox" name="scope" value="${scope}" checked><span><strong>${esc(scope)}</strong><small>${tr(desc)}</small></span></label>`).join('')}</div></fieldset><div class="form-divider"><h3>${dual('Spending & expiry','هزینه و مدت اعتبار')}</h3></div><div class="form-two">${field('Spending limit (toman)','limit',{type:'number',value:120000,min:0,required:true})}${field('Authorization (days)','days',{type:'number',value:7,min:1,max:90,required:true})}</div>${field('Authorization mode','mode',{options:['Approval','Budget autonomy'],help:dual('Approval requires review for allocations. Budget autonomy permits operations within the grant limit.','تأیید برای تخصیص نیازمند بررسی است. خودمختاری، عملیات در محدوده سقف را مجاز می‌کند.')})}<div class="note">${ico('shield')} ${dual('Demo grants contain no usable external credentials.','مجوزهای نمایشی هیچ اعتبارنامه خارجی قابل استفاده‌ای ندارند.')}</div>`, 'Create grant'));
 }
 
 function agentOps(a) {
-  show('Agent operations', `<div class="note">${esc(a.name)} · ${esc(store.getProject(a.pid).name)} · ${money(a.limit-a.used)} remaining. Operations are scoped and demo-only.</div><div style="height:14px"></div>${form('agentOperation',field('Operation','op',{options:[['discover','Discover compatible GPU'],['read','Inspect authorized project files'],['allocate','Request compute allocation'],['execute','Execute experiment'],['logs','Inspect experiment logs'],['retry','Retry failed experiment'],['artifacts','Retrieve artifacts'],['release','Release compute']]})+field('GPU for allocation','offerId',{options:offerOptions()})+field('Hours for allocation','hours',{type:'number',value:1,min:.25,max:168,step:.25})+field('Experiment name','name',{value:'Agent experiment'})+field('Experiment scenario','scenario',{options:[['success','Complete with illustrative results'],['failure','Simulate out of memory']]}),'Run operation',`data-id="${a.id}"`)}<div id="agent-output"></div>`);
+  const operationOptions = [
+    ['discover', 'Discover compatible GPU'],
+    ['read', 'Inspect authorized project files'],
+    ['allocate', 'Request compute allocation'],
+    ['execute', 'Execute experiment'],
+    ['logs', 'Inspect experiment logs'],
+    ['retry', 'Retry failed experiment'],
+    ['artifacts', 'Retrieve artifacts'],
+    ['release', 'Release compute']
+  ];
+  show('Agent operations', `<div class="booking-offer"><span class="agent-symbol">${ico('agent')}</span><div><h3>${esc(a.name)}</h3><small>${esc(store.getProject(a.pid).name)}</small></div><div><small>${tr('Remaining budget')}</small><strong>${money(Math.max(0,a.limit-a.used))}</strong></div></div>${form('agentOperation',field('Operation','op',{options:operationOptions})+`<div class="agent-operation-hint note" id="agent-operation-hint"></div><div data-agent-fields="allocate">${field('GPU for allocation','offerId',{options:offerOptions()})}${field('Hours for allocation','hours',{type:'number',value:1,min:.25,max:168,step:.25})}</div><div data-agent-fields="execute">${field('Experiment name','name',{value:'Agent experiment'})}${field('Experiment scenario','scenario',{options:[['success','Complete with illustrative results'],['failure','Simulate out of memory']]})}</div>`,'Run operation',`data-id="${a.id}"`)}<div id="agent-output"></div>`);
+  updateAgentOperationFields();
+}
+
+function updateAgentOperationFields() {
+  const f = modal.querySelector('[data-form=agentOperation]');
+  if (!f) return;
+  const op = f.elements.op.value;
+  const a = s.agents.find(a => a.id === f.dataset.id),
+    scope = ['logs', 'retry'].includes(op) ? 'execute' : op;
+  const hints = {
+    discover: 'List available illustrative GPU offers.',
+    read: 'Inspect files authorized for this project.',
+    allocate: 'Review a GPU reservation. Budget and approval rules still apply.',
+    execute: 'Submit a simulated experiment on attached compute.',
+    logs: 'Inspect recent experiment logs.',
+    retry: 'Retry a failed or interrupted demo experiment.',
+    artifacts: 'Retrieve saved project artifacts.',
+    release: 'Release compute while retaining workspace files.'
+  };
+  f.querySelectorAll('[data-agent-fields]').forEach(el => el.hidden = el.dataset.agentFields !== op);
+  const hint = f.querySelector('#agent-operation-hint');
+  hint.textContent = tr(hints[op] || '');
+  if (a && !a.scopes.includes(scope)) hint.textContent = dual('This operation requires an additional scope.', 'این عملیات به دامنه دسترسی اضافی نیاز دارد.');
 }
 
 function fileModal(pid, name) {
@@ -615,6 +965,8 @@ const actions = {
   menu: () => {
     menu = !menu;
     render();
+    if (menu) document.querySelector('.sidebar-close')?.focus();
+    else document.querySelector('.menu-toggle')?.focus();
   },
   language: () => {
     s.lang = s.lang === 'en' ? 'fa' : 'en';
@@ -632,6 +984,33 @@ const actions = {
   projectTab: d => {
     tab = d.tab;
     render();
+    window.scrollTo(0,0);
+    document.querySelector('.studio-tabs .active')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  },
+  openStudio: d => {
+    tab = d.tab || 'Overview';
+    navigate('project/' + d.pid);
+  },
+  browseForProject: d => {
+    marketProject = d.pid;
+    modal.close();
+    navigate('market');
+  },
+  clearMarketProject: () => {
+    marketProject = null;
+    render();
+  },
+  toggleMarketFilters: () => {
+    filtersExpanded = !filtersExpanded;
+    render();
+    document.querySelector('[data-action=toggleMarketFilters]')?.focus();
+  },
+  durationPreset: d => {
+    const input = modal.querySelector('#f-hours');
+    if (input) {
+      input.value = d.hours;
+      updateBookingEstimate();
+    }
   },
   clearFilters: () => {
     filters = {
@@ -640,7 +1019,8 @@ const actions = {
       mode: 'All',
       sort: 'recommended',
       workload: '',
-      budget: 0
+      budget: 0,
+      availableOnly: false
     };
     render();
   },
@@ -650,7 +1030,7 @@ const actions = {
   },
   compare: () => {
     const os = s.offers.filter(o => compare.has(o.id));
-    show('Compare GPU offers', `<div class="tablewrap"><table><thead><tr><th>Specification</th>${os.map(o=>`<th>${esc(o.model)}</th>`).join('')}</tr></thead><tbody>${[['Provider','provider'],['GPU memory','vram'],['CPU','cpu'],['RAM','ram'],['Storage','storage'],['Price / hour','price'],['Rental terms','mode'],['Reliability (demo)','reliability']].map(([l,k])=>`<tr><th>${l}</th>${os.map(o=>`<td>${esc(o[k]??'New')}</td>`).join('')}</tr>`).join('')}<tr><th>Reserve</th>${os.map(o=>`<td>${btn('Book GPU','book','primary','',`data-id="${o.id}"`)}</td>`).join('')}</tr></tbody></table></div>`, true);
+    show('Compare GPU offers', `<div class="tablewrap"><table><thead><tr><th>Specification</th>${os.map(o=>`<th>${esc(o.model)}</th>`).join('')}</tr></thead><tbody>${[['Provider','provider'],['GPU memory','vram'],['CPU','cpu'],['RAM','ram'],['Storage','storage'],['Price / hour','price'],['Rental terms','mode'],['Reliability (demo)','reliability']].map(([l,k])=>`<tr><th>${l}</th>${os.map(o=>`<td>${esc(k==='price'?money(o[k]):k==='reliability'&&o[k]!=null?o[k]+'%':k==='cpu'?o[k]+' vCPU':['vram','ram','storage'].includes(k)?o[k]+' GB':o[k]??'New')}</td>`).join('')}</tr>`).join('')}<tr><th>Reserve</th>${os.map(o=>`<td>${(o.available?btn('Book GPU','book','primary','',`data-id="${o.id}"`):pill('Unavailable'))}</td>`).join('')}</tr></tbody></table></div>`, true);
   },
   recommend: () => show('Workload recommendation', form('recommend', field('Workload', 'workload', {
     options: ['Model inference / debugging', 'Image classification', 'LLM fine-tuning', 'Large model training', 'Multi-GPU training']
@@ -668,12 +1048,10 @@ const actions = {
   }) + `<p class="small">Shortlist by workload memory and hourly budget. Actual compatibility, duration and cost depend on model and dataset.</p>`, 'Find matches')),
   details: d => {
     const o = s.offers.find(x => x.id === d.id);
-    show(o.model, `<div class="between"><div class="row"><span class="gpu-icon">${ico('gpu')}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.region)} · ${tr(o.mode)}</p></div></div>${pill(o.available?'Available':'Unavailable')}</div><div class="rule"></div><div class="grid g2">${[['GPU memory',o.vram+' GB'],['GPUs',o.gpus],['CPU',o.cpu+' vCPU'],['RAM',o.ram+' GB'],['Storage',o.storage+' GB'],['Hourly rate',money(o.price)]].map(([k,v])=>`<div><small>${k}</small><h3>${esc(v)}</h3></div>`).join('')}</div><div class="rule"></div><p>Illustrative offer. Supports prepared CUDA/PyTorch environments. Reliability ${o.reliability?o.reliability+'% (fictional example)':'not yet measured'}. Rental availability is checked at confirmation.</p><div class="modal-actions">${btn('Book GPU','book','primary','',`data-id="${o.id}"`)}</div>`);
+    show(o.model, `<div class="between"><div class="row"><span class="gpu-icon">${ico('gpu')}</span><div><h3>${esc(o.provider)}</h3><p>${esc(o.region)} · ${tr(o.mode)}</p></div></div>${pill(offerAvailability(o))}</div><div class="rule"></div><div class="grid g2">${[['GPU memory',o.vram+' GB'],['GPUs',o.gpus],['CPU',o.cpu+' vCPU'],['RAM',o.ram+' GB'],['Storage',o.storage+' GB'],['Hourly rate',money(o.price)]].map(([k,v])=>`<div><small>${k}</small><h3>${esc(v)}</h3></div>`).join('')}</div><div class="rule"></div><p>Illustrative offer. Supports prepared CUDA/PyTorch environments. Reliability ${o.reliability?o.reliability+'% (fictional example)':'not yet measured'}. Rental availability is checked at confirmation.</p><div class="modal-actions">${(o.available?btn('Book GPU','book','primary','',`data-id="${o.id}"`):pill('Unavailable'))}</div>`);
   },
-  book: d => booking(s.offers.find(o => o.id === d.id), d.pid),
-  attach: d => show('Attach compute', form('attach', field('GPU offer', 'offerId', {
-    options: offerOptions()
-  }) + `<p class="small">Choose an illustrative GPU to review its rental terms and confirm a reservation.</p>`, 'Review rental', `data-pid="${d.pid}"`)),
+  book: d => booking(s.offers.find(o => o.id === d.id), d.pid || marketProject),
+  attach: d => show('Attach compute', form('attach', `<div class="attachment-intro"><span class="project-symbol">${ico('folder')}</span><div><h3>${esc(store.getProject(d.pid).name)}</h3><small>${dual('Your files and results stay in this workspace.','فایل‌ها و نتایج در این فضای کاری می‌مانند.')}</small></div></div>${field('GPU offer','offerId',{options:offerOptions()})}<div class="note">${dual('Select an available GPU for quick booking, or compare specifications and price in the marketplace.','برای رزرو سریع GPU انتخاب کنید یا مشخصات و قیمت‌ها را در بازار مقایسه کنید.')}</div><div class="row" style="margin-top:12px">${btn('Browse GPU offers','browseForProject','','gpu',`data-pid="${d.pid}"`)}</div>`, 'Review rental', `data-pid="${d.pid}"`)),
   release: d => confirm('Release compute', 'Compute metering will stop. Your workspace files, artifacts and checkpoints will remain available.', 'release', `data-id="${d.id}"`),
   extend: d => show('Extend rental', form('extend', field('Additional hours', 'hours', {
     type: 'number',
@@ -734,20 +1112,7 @@ const actions = {
     if (store.active(d.pid)?.status !== 'Active') throw Error('An active rental is required.');
     show(d.kind, `<div class="note">Illustrative ${esc(d.kind)} session. No SSH, terminal command or notebook executes on any server.</div><pre class="terminal">tavanex@demo:/workspace$ pwd\n/workspace\ntavanex@demo:/workspace$ python train.py\n[demo] Use Run experiment to simulate this workload.</pre><div class="modal-actions">${btn('Run experiment','run','primary','terminal',`data-pid="${d.pid}"`)}</div>`);
   },
-  connectHardware: () => show('Connect hardware', form('connectHardware', `<div class="note">Demo onboarding: configure discovered specifications, confirm authorization, set safety policy and publish an illustrative resource.</div><div style="height:14px"></div>` + field('Provider name', 'provider', {
-    required: true,
-    value: 'Demo research lab'
-  }) + field('GPU model', 'model', {
-    required: true,
-    value: 'RTX 4080'
-  }) + `<div class="grid g2">${field('VRAM (GB)','vram',{type:'number',value:16,min:1,required:true})}${field('GPU count','gpus',{type:'number',value:1,min:1,required:true})}${field('CPU cores','cpu',{type:'number',value:12,min:1,required:true})}${field('RAM (GB)','ram',{type:'number',value:64,min:1,required:true})}${field('Storage (GB)','storage',{type:'number',value:250,min:1,required:true})}${field('Max GPU temperature °C','safety',{type:'number',value:80,min:40,max:90,required:true})}</div>` + field('Hourly price (toman)', 'price', {
-    type: 'number',
-    value: 32000,
-    min: 1,
-    required: true
-  }) + field('Rental terms', 'mode', {
-    options: ['Guaranteed', 'Interruptible']
-  }) + `<label class="choice"><input type="checkbox" name="authorized" required> I am authorized to provide the illustrative resource.</label>`, 'Publish demo resource')),
+  connectHardware: () => show('Connect hardware', form('connectHardware', `<p class="form-intro">${dual('Create a sample resource and set the terms for its availability.','یک منبع نمونه بسازید و شرایط دسترسی آن را تعیین کنید.')}</p><div class="form-divider"><h3>${dual('Hardware identity','هویت سخت‌افزار')}</h3></div>${field('Provider name','provider',{required:true,value:'Demo research lab'})}${field('GPU model','model',{required:true,value:'RTX 4080'})}<div class="form-divider"><h3>${dual('Capacity & safety','ظرفیت و ایمنی')}</h3></div><div class="form-two">${field('VRAM (GB)','vram',{type:'number',value:16,min:1,required:true})}${field('GPU count','gpus',{type:'number',value:1,min:1,required:true})}${field('CPU cores','cpu',{type:'number',value:12,min:1,required:true})}${field('RAM (GB)','ram',{type:'number',value:64,min:1,required:true})}${field('Storage (GB)','storage',{type:'number',value:250,min:1,required:true})}${field('Max GPU temperature °C','safety',{type:'number',value:80,min:40,max:90,required:true})}</div><div class="form-divider"><h3>${dual('Rental terms','شرایط اجاره')}</h3></div><div class="form-two">${field('Hourly price (toman)','price',{type:'number',value:32000,min:1,required:true})}${field('Rental terms','mode',{options:['Guaranteed','Interruptible']})}</div><div class="note">${dual('Published demo resources are added to your local marketplace immediately.','منابع نمایشی منتشرشده فوراً به بازار محلی شما اضافه می‌شوند.')}</div><label class="choice terms-choice"><input type="checkbox" name="authorized" required> ${dual('I am authorized to provide this illustrative resource.','من مجاز به ارائه این منبع نمایشی هستم.')}</label>`, 'Publish demo resource')),
   availability: d => {
     const o = s.offers.find(o => o.id === d.id);
     show('Resource availability', form('availability', field('Publication', 'published', {
@@ -831,10 +1196,13 @@ const handlers = {
       mode: 'All',
       sort: 'recommended',
       workload: '',
-      budget: 0
+      budget: 0,
+      availableOnly: false
     };
     s = store.state;
     tab = 'Overview';
+    marketProject = null;
+    filtersExpanded = false;
     finish('Demo reset', 'dashboard');
   },
   newProject: (f) => {
@@ -1108,17 +1476,16 @@ document.addEventListener('input', e => {
     replacement?.focus();
     if (t.type === 'text') replacement.setSelectionRange(position, position);
   }
-  if (e.target.name === 'hours' && e.target.closest('[data-form=book]')) {
-    const f = e.target.closest('form'),
-      o = s.offers.find(x => x.id === f.dataset.id);
-    try {
-      document.querySelector('#quote').textContent = money(store.quote(o, +e.target.value));
-    } catch {
-      document.querySelector('#quote').textContent = '—';
-    }
-  }
+  if (e.target.closest('[data-form=book]') && ['hours', 'pid', 'start'].includes(e.target.name)) updateBookingEstimate();
 });
 document.addEventListener('change', e => {
+  if (e.target.matches('[data-available-only]')) {
+    filters.availableOnly = e.target.checked;
+    render();
+    return;
+  }
+  if (e.target.closest('[data-form=book]')) updateBookingEstimate();
+  if (e.target.closest('[data-form=agentOperation]') && e.target.name === 'op') updateAgentOperationFields();
   if (e.target.matches('[data-compare]')) {
     if (e.target.checked) {
       if (compare.size >= 4) {
@@ -1131,10 +1498,30 @@ document.addEventListener('change', e => {
     render();
   }
 });
+document.querySelector('.skip')?.addEventListener('click', e => {
+  e.preventDefault();
+  document.querySelector('#main')?.focus();
+});
+document.addEventListener('click', e => {
+  const navLink = e.target.closest('.sidebar a[href]');
+  if (menu && navLink?.getAttribute('href') === location.hash) {
+    menu = false;
+    render();
+    document.querySelector('#main')?.focus();
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && menu && !modal.open) {
+    menu = false;
+    render();
+    document.querySelector('.menu-toggle')?.focus();
+  }
+});
 window.addEventListener('hashchange', () => {
   modal.close();
   menu = false;
   if (!location.hash.startsWith('#project/')) tab = 'Overview';
+  if (!location.hash.startsWith('#market')) marketProject = null;
   render();
   window.scrollTo(0, 0);
 });
