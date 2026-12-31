@@ -1,0 +1,30 @@
+/* Run with JavaScriptCore: jsc dist/model.js tests/model.test.js */
+function assert(cond, msg) { if (!cond) throw Error(msg); }
+function rejects(fn, msg) { let rejected=false; try {fn();} catch {rejected=true;} assert(rejected,msg); }
+const mem={data:null,getItem(){return this.data},setItem(k,v){this.data=v}};
+const st=new Tavanex.Store(mem);
+const project=st.project('Test project','A test','PyTorch');
+st.file(project.id,'train.py','print(42)','Code');
+const rental=st.book({pid:project.id,offerId:'4090',hours:1}).rental;
+rejects(()=>st.book({pid:project.id,offerId:'a100',hours:1}),'one rental per project');
+const other=st.project('Another project','','PyTorch');
+rejects(()=>st.book({pid:other.id,offerId:'4090',hours:1}),'no duplicate overlapping reservation');
+st.tick(rental.created+2000);assert(rental.status==='Active','provisioned');
+const job=st.run(project.id,'Demo training');st.tick(job.started+10001);
+assert(job.status==='Completed'&&project.files.some(f=>f.type==='Checkpoint'),'completed job stores checkpoint');
+st.release(rental.id,'Released',job.started+10002);
+assert(!st.active(project.id)&&project.files.length===3,'release preserves project');
+assert(st.state.receipts[0].amount>0&&st.held()===0,'metered receipt and hold release');
+const a=st.grant('Agent',other.id,['allocate','execute','release'],1000,1,'Budget autonomy');
+const req=st.book({pid:other.id,offerId:'a100',hours:1,agentId:a.id}).approval;
+assert(req.status==='Pending'&&!st.active(other.id),'spending limits require approval');
+st.approve(req.id,true);assert(req.status==='Approved'&&st.active(other.id),'approval authorizes rental');
+rejects(()=>st.agent(a.id,project.id,'execute'),'project scope');
+st.revoke(a.id);rejects(()=>st.agent(a.id,other.id,'execute'),'revoked grant');assert(!st.active(other.id),'revocation releases compute');
+const owned=st.publish({model:'Demo GPU',provider:'Demo Lab',vram:32,gpus:1,cpu:8,ram:32,storage:100,price:10000,mode:'Guaranteed',region:'Demo'});
+const r2=st.book({pid:other.id,offerId:owned.id,hours:1}).rental;
+rejects(()=>st.availability(owned.id,false,r2.start,r2.end),'protected rental window');
+st.availability(owned.id,false,null,null);assert(st.active(other.id),'unpublish preserves booking');
+rejects(()=>st.interrupt(r2.id),'guaranteed cannot be interrupted');
+st.release(r2.id);assert(new Tavanex.Store(mem).state.projects.length===3,'persistence');
+print('PASS: booking, duplication, provisioning, job result, metering, persistence, agent budget approval, scope, revocation and provider protection');
